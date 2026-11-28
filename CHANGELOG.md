@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.3 - 2026-11-28
+
 ### Changed
 
 - The recorder's steps are cards: each with its number, a coloured edge for its test's outcome,
@@ -26,6 +28,12 @@
 - The image and CI have libatomic1, which Playwright's Node.js needs since Playwright 1.65
   (Node.js 26); Renovate updates Playwright and Patchright together, apart from the other
   dependencies, as Patchright starts Playwright's Chromium.
+
+### Dependencies
+
+- update dependency publicsuffixlist to v1.1.2.20261125
+- update all patch dependencies
+- update dependency croniter to v7
 
 ## 0.15.2 - 2026-11-23
 
