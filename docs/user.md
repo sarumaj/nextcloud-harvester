@@ -41,6 +41,13 @@ recorder that makes them, and what a run does. Installing and the admin's settin
   A screen reader hears the log's errors and outcomes as they come, not each line, and a test's
   outcome in the recorder; an error is announced as it shows, and a refused Save marks the field
   it names (and opens its group).
+  An error that is a fault of Harvester's rather than of a site, an account or a setting (a
+  programming error such as *IndexError*, *KeyError* or *TypeError*) says its kind and where in
+  the code it happened, and in a listing which level, page, address and elements it was reading:
+  *level 2 on https://… (div.card), page 1: IndexError in walk.py:198 (take): list index out of
+  range*. The log, the job's last message, the recipe's test and the recorder say the same, and
+  the app's log (`docker logs`, or Nextcloud's) has the whole traceback: report it with that
+  line.
 - **Browse** (`gallery`, `media`, `feed`, `releases`): the button below the form's address
   opens the recorder's browser alone (`/ws/record?browse=1&url=<the field's address>`): at the
   field's address if it has one, with the form's browser options (HTTP/1.1, the proxy, the
@@ -980,7 +987,8 @@ is a job like any other; what you upload or move there leaves no name in plain.
   pattern proposed from what it reads beside every link (a date's form recognised); the examples
   show the values, and their names, types and patterns can be changed. **Pick tags** beside it
   takes a click on one tag in a link's row or card: the tags alike in each card become a list,
-  `tags`, a tag per entry in the job's Tags (`{tags}`). A level to follow has **Pick a value on
+  `tags`, a tag per entry in the job's Tags (`{tags}`). Values and tags work on a level that is
+  clicked too (cards or buttons without an address). A level to follow has **Pick a value on
   its pages** and **Pick tags on its pages** too: on a page one of its links opens (follow one in
   Browse), a click on a text makes a value of that page (an author, a date), a click on one tag
   chip outlines it and those like it and makes them a list, as the file links are picked. Under

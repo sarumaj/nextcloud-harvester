@@ -383,8 +383,8 @@ class BrowserDriver(Driver):  # pylint: disable=too-many-instance-attributes,too
         except PlaywrightError:
             return {}  # a page that went on meanwhile: its values are missing
 
-    def targets(self, page: Any, selector: str) -> list[str]:
-        return page.eval_on_selector_all(selector, clicks.TARGETS)
+    def valued_targets(self, page: Any, selector: str, specs: list[dict]) -> list[tuple[str, list]]:
+        return [tuple(found) for found in page.eval_on_selector_all(selector, near.VALUED_TARGETS, specs)]
 
     def click_download(self, trigger: tuple, dest: BinaryIO, settings: dict) -> str:
         # The element at its place, unless the page changed meanwhile: then the one of its text.
@@ -955,7 +955,7 @@ class Site(Source):  # pylint: disable=too-many-instance-attributes
             path = patterns.render_path(
                 template, values | {"disposition": values["filename"]} | title if pending else values
             )
-        except (KeyError, ValueError) as error:
+        except (KeyError, ValueError, IndexError) as error:
             problem = SourceError(str(error).strip("'\""))
             return Item(key=key, path="", url=link, values=values, problem=problem, referer=referer)
         path = keep.with_extension(download.with_extension(path, self.settings), self.saving)

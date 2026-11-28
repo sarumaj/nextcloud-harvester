@@ -36,7 +36,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from .. import choices, jsonlist, pageinfo, pagewatch, patterns, selectors
 from .. import recipe as recipes
-from ..l10n import said, said_n
+from ..l10n import FAULTS, error_text, said, said_n
 from . import keep, near
 from .base import ChallengeError, Item, SourceError, pattern_search
 from .clicks import Target
@@ -161,9 +161,28 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         pattern matches and that were not taken yet, with their groups; a clicked level's pattern
         is searched in its elements' texts, and each one's place among them kept (_click)."""
         clicked = bool(spec.get("click")) and spec.get("kind") != "json"
-        links, event = self.candidates(page, spec, clicked, where[0])
-        found = [entry for index, link in enumerate(links) if (entry := self.take(spec, link, values, clicked, index))]
         kind = "follow" if spec is not self.recipe["links"] else "links"
+        try:
+            links, event = self.candidates(page, spec, clicked, where[0])
+            found = [
+                entry for index, link in enumerate(links) if (entry := self.take(spec, link, values, clicked, index))
+            ]
+        except FAULTS as error:
+            # A fault of Harvester's (or of a recipe it took): which level, page and elements, with
+            # the picture of the page, beside what failed where in the code.
+            what = said("file links") if kind == "links" else said("level {level}", level=where[0] + 1)
+            address = "" if isinstance(page, jsonlist.JsonPage) else self.driver.address(page)
+            line = said(
+                "{what} on {url} ({selector}), page {page}: {error}",
+                what=what,
+                url=address or getattr(page, "url", ""),
+                selector=spec.get("selector") or spec.get("items") or "",
+                page=where[1],
+                error=error_text(error),
+            )
+            if address:
+                self.site.notice(page, line)
+            raise SourceError(line) from error
         event |= {"level": where[0], "page": where[1], "kind": kind} | ({"choice": self.choice} if self.choice else {})
         self.counted = (len(links), len(found))
         what = self.site.observe(event | {"found": len(links), "matching": len(found)})
@@ -178,8 +197,12 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         link's address is the page's own, as it has none."""
         if clicked:
             address = self.driver.address(page)
-            texts = self.driver.targets(page, spec["selector"])
-            return [(address, text) for text in texts], {"url": address, "selector": spec["selector"]}
+            where = {"url": address, "selector": spec["selector"]}
+            # The values' texts only where the level has values (Pick a value, Pick tags).
+            if spec.get("values"):
+                found = self.driver.valued_targets(page, spec["selector"], spec["values"])
+                return [(address, text, values) for text, values in found], where
+            return [(address, text) for text in self.driver.targets(page, spec["selector"])], where
         what = said("file links") if spec is self.recipe["links"] else said("level {level}", level=level + 1)
         return self.site.listed(self.driver, page, spec, what)
 
@@ -194,8 +217,10 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
             return None
         self.visited.add(taken)
         if spec.get("values"):
-            # A date's year, month and day where the link's pattern gives none.
-            groups |= patterns.page_values(spec["values"], texts[0], pattern_search, groups)
+            # A date's year, month and day where the link's pattern gives none. A link read
+            # without its values' texts (none found) has them all missing.
+            read = texts[0] if texts else [None] * len(spec["values"])
+            groups |= patterns.page_values(spec["values"], read, pattern_search, groups)
         return url, text, groups | ({"_click": index} if clicked else {})
 
     def groups(self, spec: dict, text: str, values: dict) -> dict | None:

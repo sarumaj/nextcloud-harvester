@@ -433,7 +433,8 @@ class Mail(Source):  # pylint: disable=too-many-public-methods
         status, data = imap.uid("SEARCH", None, *criteria)
         if status != "OK":
             raise SourceError(f"the IMAP server could not search {self.settings['folder']}")
-        return list(reversed((data[0] or b"").split()))
+        # A server may answer OK with no line at all for no message.
+        return list(reversed(((data[0] if data else None) or b"").split()))
 
     def matches(self, header: EmailMessage) -> bool:
         """Whether the message's sender and subject are those asked for."""

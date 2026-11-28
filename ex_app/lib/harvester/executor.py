@@ -24,7 +24,7 @@ from . import browser, destinations, dns, needs, ondemand, places, runner, setti
 from .places import credential_key, preference_keys, session_key
 from .library import LIMITS as LIBRARY_LIMITS
 from .deleted import Deleted
-from .l10n import Said, error_text, said, said_n
+from .l10n import FAULTS, Said, error_text, said, said_n
 from .schedule import zone
 from .tryout import Tries
 from .watch import Watch, test_due
@@ -732,6 +732,7 @@ class Executor(Tries):
                         source.close()
             self._tested(job, result, watch, source, nc)
         except Exception as error:  # pylint: disable=broad-exception-caught
+            LOG.warning("job %s: the recipe's test failed", job_id, exc_info=isinstance(error, FAULTS))
             self.store.log(job_id, "error", said("The recipe's test failed: {error}", error=error_text(error)))
         finally:
             watch_stop(None)
@@ -862,7 +863,8 @@ class Executor(Tries):
             )
             return
         status = "auth" if isinstance(error, AuthError) else "failed"
-        LOG.warning("job %s (%s) %s: %s", job_id, job.user, status, message)
+        # A fault's traceback for the log (the person sees its kind and place, l10n.error_text).
+        LOG.warning("job %s (%s) %s: %s", job_id, job.user, status, message, exc_info=isinstance(error, FAULTS))
         self.store.finish(job_id, status, message)
         # Told once: the same failure on the next scheduled runs is no news.
         if (job.last_status, job.last_message) != (status, message):

@@ -2,7 +2,26 @@
 
 ## Unreleased
 
+### Changed
+
+- The recorder's steps are cards: each with its number, a coloured edge for its test's outcome,
+  and its options below a line, so that one step is told from the next.
+- An error that is a programming fault (*IndexError*, *KeyError*, *TypeError* …) says its kind
+  and its place in the code, and in a listing the level, page, address and selector it was
+  reading; its traceback goes to the log (it was lost). The same in the recipe's test and the
+  recorder.
+
 ### Fixed
+
+- A level that is clicked (cards or buttons without an address) with values or tags (**Pick a
+  value**, **Pick tags**) failed every run and test with *list index out of range*: it reads its
+  values now, as a level of links does.
+- A template with empty braces (`{}.pdf`) failed the run with *Replacement index 0 out of range*:
+  it is refused with a hint to name the value; a mail server answering a search with no line no
+  longer fails the run.
+- Accessibility (axe-core, WCAG 2.2 AA): the steps' and the library's checkboxes and the steps'
+  selects are 24 pixels at least; the progress log is a list again inside its log region; the
+  chips, the log's job names and the lesser buttons have enough contrast in the dark theme.
 
 - The image and CI have libatomic1, which Playwright's Node.js needs since Playwright 1.65
   (Node.js 26); Renovate updates Playwright and Patchright together, apart from the other

@@ -27,6 +27,7 @@ import asyncio
 import base64
 import inspect
 import json
+import logging
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -37,10 +38,13 @@ from playwright.async_api import Browser, BrowserContext, Page
 from .. import browser
 from .. import cookies as cookie_jar
 from .. import needs
+from ..l10n import FAULTS, error_text
 from ..recipe import uses_browser
 from ..sources import download, site
 from ..sources.base import SourceError, Stopped
 from . import VIEWPORT
+
+LOG = logging.getLogger("harvester.trial")
 
 # Seconds closing a browser or a context may take.
 CLOSE_TIMEOUT = 10
@@ -353,9 +357,11 @@ class Trials:  # pylint: disable=too-few-public-methods
         except SourceError as error:
             result = {"pages": [], "problems": [str(error)], "files": 0, "ended": "failed", "shot": None}
         except Exception as error:  # pylint: disable=broad-exception-caught
+            if not stop.is_set():
+                LOG.warning("a recipe's trial failed", exc_info=isinstance(error, FAULTS))
             result = {
                 "pages": [],
-                "problems": [] if stop.is_set() else [(str(error) or type(error).__name__).splitlines()[0]],
+                "problems": [] if stop.is_set() else [error_text(error)],
                 "files": 0,
                 "ended": "stopped" if stop.is_set() else "failed",
                 "shot": None,

@@ -79,10 +79,15 @@ class Driver(abc.ABC):  # pylint: disable=too-many-public-methods
     def expand(self, page: Any, spec: dict) -> None:
         """Loads more of the page as its level asks (scroll, load_more)."""
 
-    @abc.abstractmethod
     def targets(self, page: Any, selector: str) -> list[str]:
         """The texts of the elements a level that is clicked matches (its file links, or links to
-        follow)."""
+        follow). A driver gives these or valued_targets(), each made of the other."""
+        return [text for text, _ in self.valued_targets(page, selector, [])]
+
+    def valued_targets(self, page: Any, selector: str, specs: list[dict]) -> list[tuple[str, list]]:
+        """The texts of a clicked level's elements, as targets() gives them, each with the texts
+        of the level's values (specs; None where a value's element is missing)."""
+        return [(text, [None] * len(specs)) for text in self.targets(page, selector)]
 
     @abc.abstractmethod
     def click_download(self, trigger: tuple, dest: BinaryIO, settings: dict) -> str:
