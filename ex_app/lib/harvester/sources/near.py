@@ -17,8 +17,8 @@ from .base import SourceError, check_stop
 # text; with many, those of every match of selector in it (a card's tag chips); null where there
 # is none, or a selector the page cannot read. Last, an image's attributes
 # (harvester.images.INFO).
-VALUES = (
-    """(els, specs) => els.map(e => [e.href || '', (e.innerText || '').trim(), specs.map(s => {
+_VALUE = (
+    """(s) => {
   try {
     const text = (el) => s.attribute ? el.getAttribute(s.attribute) : (el.innerText || el.textContent || '').trim()
     let at = s.closest ? e.closest(s.closest) : e
@@ -29,9 +29,20 @@ VALUES = (
     if (!at) return null
     return text(at)
   } catch (error) { return null }
-}), ("""
+}"""
+)
+VALUES = (
+    "(els, specs) => els.map(e => [e.href || '', (e.innerText || '').trim(), specs.map("
+    + _VALUE
+    + "), ("
     + images.INFO
     + ")(e)])"
+)
+# A clicked level's elements (harvester.sources.clicks.TARGETS: their texts) with the texts of
+# its values, read as for links.
+VALUED_TARGETS = (
+    "(els, specs) => els.map(e => [(e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('title')"
+    " || '').trim(), specs.map(" + _VALUE + ")])"
 )
 
 # What a page holds under a name (Driver.page_value): a <meta name>'s content, a localStorage key's

@@ -35,6 +35,7 @@ from harvester.executor import (
     save_session,
     session_key,
 )
+from harvester.l10n import FAULTS, error_text
 from harvester.presets import PRESETS, make_job
 from harvester.recipe import leaked_passwords
 from harvester.runner import COMMON_OPTIONS
@@ -613,8 +614,10 @@ async def record(websocket: WebSocket, nc: NC) -> None:
                 await answer(websocket, recorder, job, nc, message)
             except Exception as error:  # pylint: disable=broad-exception-caught
                 # A step the page could not do (an element gone, a timeout): the recording goes on.
-                text = (str(error) or type(error).__name__).splitlines()[0]
-                await websocket.send_json({"type": "error", "message": text})
+                # A fault names its kind and place, and its traceback goes to the log.
+                if isinstance(error, FAULTS):
+                    LOGGER.warning("recorder: %s failed", message.get("type"), exc_info=True)
+                await websocket.send_json({"type": "error", "message": error_text(error)})
     except (WebSocketDisconnect, asyncio.TimeoutError):
         pass
     finally:

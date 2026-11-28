@@ -11,7 +11,14 @@ and said_n() written as plain strings; a text made otherwise (an f-string) canno
 """
 
 import json
+import os
+import traceback
 from collections.abc import Awaitable, Callable
+
+# Errors that are a fault of Harvester's (or of a recipe it did not refuse) rather than of a
+# site, an account or a setting: they say what and where, so a person can report it and a
+# maintainer find it ("IndexError in walk.py:198 (take): list index out of range").
+FAULTS = (LookupError, TypeError, AttributeError, NameError, ZeroDivisionError, AssertionError, RecursionError)
 
 
 class Said(str):
@@ -77,11 +84,30 @@ def listed(items: list, kind: str = "and") -> Said:
     return Said(english, {"list": [_value(item) for item in items], "kind": kind})
 
 
+def fault_place(error: BaseException) -> str:
+    """Where in Harvester's code an error was raised: the innermost frame of the app's own
+    files ("walk.py:198 (take)"), '' without one (a library's error from the app's call is
+    placed at the call)."""
+    own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if os.path.abspath(f.filename).startswith(own)]
+    if not frames:
+        return ""
+    frame = frames[-1]
+    return f"{os.path.basename(frame.filename)}:{frame.lineno} ({frame.name})"
+
+
 def error_text(error: BaseException) -> str:
     """Why something failed, as its exception says it: the said() it was raised with (which the
-    page translates), else its English text, else the exception's name."""
+    page translates), else its English text, else the exception's name. A fault (FAULTS: a
+    programming error) says its kind and where it was raised too."""
     if error.args and isinstance(error.args[0], Said) and len(error.args) == 1:
         return error.args[0]
+    text = (str(error) or type(error).__name__).splitlines()[0]
+    if isinstance(error, FAULTS):
+        place = fault_place(error)
+        if place:
+            return said("{kind} in {place}: {error}", kind=type(error).__name__, place=place, error=text)
+        return said("{kind}: {error}", kind=type(error).__name__, error=text)
     return str(error) or type(error).__name__
 
 

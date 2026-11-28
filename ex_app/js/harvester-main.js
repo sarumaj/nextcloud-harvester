@@ -602,10 +602,12 @@
 			const kept = localStorage.getItem('harvester-log-job') || ''
 			if (jobs.some((job) => String(job.id) === kept)) select.value = kept
 		} catch (e) { /* no storage: all jobs */ }
-		// A log, not announced line by line (a run writes many): its errors and outcomes are.
-		const list = el('ol', { class: 'harvester-log', role: 'log', 'aria-live': 'off', 'aria-label': t('Progress') })
+		// A log, not announced line by line (a run writes many): its errors and outcomes are. The
+		// role is the box's: on the list itself it would take the list's, and its lines none.
+		const list = el('ol', { class: 'harvester-log-list' })
+		const box = el('div', { class: 'harvester-log', role: 'log', 'aria-live': 'off', 'aria-label': t('Progress') }, list)
 		const panel = el('section', { class: 'harvester-progress' },
-			el('div', { class: 'harvester-progress-head' }, el('h3', { text: t('Progress') }), select), list)
+			el('div', { class: 'harvester-progress-head' }, el('h3', { text: t('Progress') }), select), box)
 		let after = 0
 		let timer = null
 		let busy = false
@@ -666,7 +668,7 @@
 					const message = root.querySelector(`[data-job-message="${id}"]`)
 					if (message) message.textContent = shown(reason, (data.waiting_l10n || {})[id])
 				}
-				const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 24
+				const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 24
 				// Not the lines of before, which the first answer brings.
 				if (before) {
 					const told = data.lines.filter((entry) => ['error', 'done'].includes(entry.level))
@@ -681,7 +683,7 @@
 				while (list.children.length > 300) list.firstChild.remove()
 				if (!list.children.length) list.append(el('li', { class: 'harvester-muted', text: t('No runs yet.') }))
 				else if (data.lines.length && list.firstChild.classList.contains('harvester-muted')) list.firstChild.remove()
-				if (stick) list.scrollTop = list.scrollHeight
+				if (stick) box.scrollTop = box.scrollHeight
 			} catch (e) { /* tried again below */ } finally { busy = false }
 			timer = setTimeout(poll, running.length || queued.length ? 2000 : 30000)
 		}
@@ -2307,14 +2309,19 @@
 			}
 			details.push(timing(step, index, edit))
 			details.push(el('button', { type: 'button', class: 'harvester-tertiary', text: t('then wait for an element…'), title: t('A step after this one: the job waits until an element you pick shows (a result, a list)'), onclick: () => pickUntil(index, 'wait') }))
-			const classes = [step.frame && step.frame.length ? 'harvester-framed' : '', mark ? `harvester-step-${mark.state}` : '']
+			const classes = ['harvester-step', step.frame && step.frame.length ? 'harvester-framed' : '', mark ? `harvester-step-${mark.state}` : '']
 			// The step the test plays now, or the one it failed at (until the next test or edit):
 			// clicking that one opens its editor.
 			const current = mark && (['playing', 'pausing', 'retrying'].includes(mark.state) || (mark.state === 'failed' && !testing))
 			if (current) classes.push('harvester-step-current')
-			const item = el('li', { class: classes.filter(Boolean).join(' '), 'data-step': String(index) },
+			// Each step a card of its own, its number first (the list's, for screen readers), so that
+			// one step is told from the next at a glance.
+			const head = el('div', { class: 'harvester-step-head' },
+				el('span', { class: 'harvester-step-badge', 'aria-hidden': 'true', text: String(index + 1) }),
+				el('span', { class: 'harvester-step-text', text: describe(step) }),
 				mark ? stepMark(mark) : '',
-				el('span', { text: `${describe(step)} ` }),
+				tools)
+			const switches = [
 				mailCode(step, index),
 				phoneCode(step, index),
 				// An approval or a handover is never optional: its until says when it is not needed.
@@ -2322,7 +2329,10 @@
 				!step.optional && looksLikeConsent(step)
 					? el('button', { type: 'button', class: 'harvester-tertiary harvester-hint', text: t('make optional?'), title: t('A consent banner often shows only on the first visit'), onclick: () => toggle(true) })
 					: '',
-				tools,
+			].filter(Boolean)
+			const item = el('li', { class: classes.filter(Boolean).join(' '), 'data-step': String(index), 'data-action': step.action || '' },
+				head,
+				switches.length ? el('div', { class: 'harvester-step-switches' }, ...switches) : '',
 				details.length ? el('div', { class: 'harvester-step-details' }, ...details) : '')
 			if (mark && mark.state === 'failed' && !testing) {
 				item.title = t('The test failed here: click to change its pause or retries')
@@ -2592,7 +2602,7 @@
 				el('div', { class: 'harvester-level-head' }, el('h3', { text: t('Steps') })),
 				leaks,
 				warnings.length ? el('ul', { class: 'harvester-error harvester-warnings' }, ...warnings.map((warning) => el('li', { text: warning }))) : '',
-				el('ol', {}, ...(recipe.steps || []).map((step, index, all) => renderStep(step, index, all.length))),
+				el('ol', { class: 'harvester-step-list' }, ...(recipe.steps || []).map((step, index, all) => renderStep(step, index, all.length))),
 				el('div', { class: 'harvester-level-head' }, el('h3', { text: t('Listing') }),
 					el('button', { type: 'button', text: t('Undo pick'), title: t('Take back the last change of the picks'), onclick: () => send({ type: 'undo-pick' }) })),
 				el('p', { text: recipe.start || ((recipe.steps || []).length ? t('(where the steps end)') : t('(the page where you pick)')) }),
@@ -4517,21 +4527,34 @@
 		#harvester h2 { margin: 0 0 4px; font-size: 1.5em; }
 		#harvester h3 { margin: 16px 0 8px; font-size: 1.15em; }
 		#harvester .harvester-muted { color: var(--color-text-maxcontrast); }
-		#harvester .harvester-steps .harvester-optional { margin: 0 2px 0 8px; min-height: 0; }
+		#harvester .harvester-steps .harvester-optional { margin: 0 4px 0 0; width: 24px; height: 24px; vertical-align: middle; }
 		#harvester .harvester-steps .harvester-hint { font-size: 90%; }
-		#harvester .harvester-steps .harvester-step-tools { margin-inline-start: 6px; white-space: nowrap; }
+		#harvester .harvester-steps .harvester-step-tools { flex: none; margin-inline-start: auto; margin-top: -5px; white-space: nowrap; }
 		#harvester .harvester-steps .harvester-step-tools { display: inline-flex; gap: 2px; vertical-align: middle; }
 		#harvester .harvester-steps .harvester-step-tool { min-width: 34px; min-height: 34px; margin: 0; padding: 0; border: none; border-radius: var(--border-radius); background: none; color: var(--color-main-text); font-size: 16px; line-height: 1; cursor: pointer; }
 		#harvester .harvester-steps .harvester-step-tool:hover:not(:disabled) { background: var(--color-background-hover); }
 		#harvester .harvester-steps .harvester-step-tool:disabled { opacity: 0.4; cursor: default; }
 		#harvester .harvester-steps .harvester-optional-label { white-space: nowrap; }
-		#harvester .harvester-steps .harvester-step-details { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 2px 0 6px; }
+		#harvester .harvester-steps .harvester-step-details { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed var(--color-border); }
+		/* Each step a card: a coloured edge (its test's outcome, else neutral), its number first. */
+		#harvester .harvester-steps .harvester-step-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+		#harvester .harvester-steps .harvester-step { padding: 8px 10px; border: 1px solid var(--color-border-dark); border-inline-start: 4px solid var(--color-border-maxcontrast); border-radius: var(--border-radius-large); background: var(--color-main-background); }
+		#harvester .harvester-steps .harvester-step:hover { background: var(--color-background-hover); }
+		#harvester .harvester-steps .harvester-step:focus-within { border-color: var(--color-primary-element); }
+		#harvester .harvester-steps .harvester-step-head { display: flex; align-items: flex-start; gap: 6px; }
+		#harvester .harvester-steps .harvester-step-badge { flex: none; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-weight: bold; background: var(--color-primary-element-light); color: var(--color-primary-element-light-text, var(--color-main-text)); }
+		#harvester .harvester-steps .harvester-step-text { flex: 1 1 auto; min-width: 0; padding-top: 2px; font-weight: 600; }
+		#harvester .harvester-steps .harvester-step-mark { padding-top: 4px; }
+		#harvester .harvester-steps .harvester-step-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
+		#harvester .harvester-steps .harvester-step.harvester-step-passed { border-inline-start-color: var(--color-success); }
+		#harvester .harvester-steps .harvester-step.harvester-step-failed { border-inline-start-color: var(--color-error); }
+		#harvester .harvester-steps .harvester-step.harvester-step-skipped, #harvester .harvester-steps .harvester-step.harvester-step-session { border-inline-start-style: dashed; }
 		#harvester .harvester-person-step { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
-		#harvester .harvester-steps .harvester-step-details select, #harvester .harvester-steps .harvester-step-value { min-height: 0; margin: 0; }
+		#harvester .harvester-steps .harvester-step-details select, #harvester .harvester-steps .harvester-step-value { min-height: 34px; margin: 0; }
 		#harvester .harvester-steps .harvester-step-number { width: 5em; min-height: 0; margin: 0 2px; }
 		#harvester .harvester-steps .harvester-step-timing summary { cursor: pointer; color: var(--color-text-maxcontrast); }
 		#harvester .harvester-steps .harvester-step-timing label { white-space: nowrap; }
-		#harvester .harvester-steps li.harvester-step-current { outline: 2px solid var(--color-primary-element); outline-offset: 2px; border-radius: var(--border-radius); background: var(--color-primary-element-light, var(--color-background-hover)); }
+		#harvester .harvester-steps li.harvester-step-current { outline: 2px solid var(--color-primary-element); outline-offset: 1px; background: var(--color-primary-element-light, var(--color-background-hover)); }
 		#harvester .harvester-steps li.harvester-step-failed.harvester-step-current { outline-color: var(--color-error); cursor: pointer; }
 		#harvester .harvester-steps .harvester-step-mark { font-weight: bold; white-space: nowrap; }
 		#harvester .harvester-steps .harvester-step-passed .harvester-step-mark { color: var(--color-success-text, var(--color-success)); }
@@ -4562,7 +4585,7 @@
 		#harvester td code { white-space: nowrap; }
 		#harvester .harvester-message { max-width: 420px; overflow-wrap: anywhere; white-space: normal; }
 		#harvester .harvester-actions button { margin-inline-start: 4px; }
-		#harvester .harvester-chip { display: inline-block; margin: 0 4px 2px 0; padding: 0 8px; border-radius: var(--border-radius-pill, 999px); background: var(--color-background-dark); font-size: 0.9em; }
+		#harvester .harvester-chip { display: inline-block; margin: 0 4px 2px 0; padding: 0 8px; border-radius: var(--border-radius-pill, 999px); background: var(--color-background-dark); color: var(--color-main-text); font-size: 0.9em; }
 		#harvester .harvester-status { display: inline-block; padding: 0 8px; border-radius: var(--border-radius-pill, 999px); font-size: 0.9em; background: var(--color-background-dark); }
 		/* A state's colour as a light tint of it behind its text colour, readable in both themes
 		   (the text colours are made for the page's background, not for the full colour). */
@@ -4572,12 +4595,13 @@
 		#harvester .harvester-progress { margin-top: 24px; }
 		#harvester .harvester-progress-head { display: flex; gap: 12px; align-items: center; }
 		#harvester .harvester-progress-head h3 { margin: 0; }
-		#harvester .harvester-log { list-style: none; margin: 8px 0 0; padding: 8px 12px; max-height: 320px; overflow: auto;
+		#harvester .harvester-log-list { list-style: none; margin: 0; padding: 0; }
+		#harvester .harvester-log { margin: 8px 0 0; padding: 8px 12px; max-height: 320px; overflow: auto;
 			font-family: var(--font-face-monospace, monospace); font-size: 13px;
 			background: var(--color-background-dark); border-radius: var(--border-radius-large); }
 		#harvester .harvester-log li { display: flex; gap: 10px; padding: 1px 0; }
 		#harvester .harvester-log time { color: var(--color-text-maxcontrast); flex: none; }
-		#harvester .harvester-log-job { color: var(--color-primary-element); flex: none; }
+		#harvester .harvester-log-job { color: var(--color-main-text); font-weight: bold; flex: none; }
 		#harvester .harvester-log-text { overflow-wrap: anywhere; }
 		#harvester .harvester-log-error .harvester-log-text { color: var(--color-error-text, var(--color-error)); }
 		#harvester .harvester-log-warning .harvester-log-text { color: var(--color-warning-text, var(--color-warning)); font-weight: bold; }
@@ -4605,7 +4629,7 @@
 		#harvester .harvester-check-result.harvester-error { color: var(--color-error-text, var(--color-error)); }
 		#harvester .harvester-values { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
 		#harvester .harvester-values .harvester-chip { border: none; min-height: 0; padding: 2px 8px; cursor: pointer; font-family: var(--font-face-monospace, monospace); }
-		#harvester .harvester-values .harvester-chip[aria-pressed="true"] { background: var(--color-primary-element-light, var(--color-primary-light)); outline: 1px solid var(--color-primary-element, var(--color-primary)); }
+		#harvester .harvester-values .harvester-chip[aria-pressed="true"] { background: var(--color-primary-element-light, var(--color-primary-light)); color: var(--color-primary-element-light-text, var(--color-main-text)); outline: 1px solid var(--color-primary-element, var(--color-primary)); }
 		#harvester .harvester-values .harvester-chip:hover { background: var(--color-primary-element-light); }
 		#harvester .harvester-schedule { margin: -4px 0 12px; max-width: 700px; }
 		#harvester select[multiple] { height: auto; min-height: 0; padding: 4px; }
@@ -4702,7 +4726,9 @@
 		#harvester .harvester-shot-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: var(--border-radius); }
 		/* An action in a row (Cancel a fetch, Undo, Show): a button without its background until
 		   the pointer is on it, as Nextcloud's tertiary buttons. */
-		#harvester .harvester-tertiary { min-height: 0; margin: 0 0 0 4px; padding: 2px 8px; border: none; border-radius: var(--border-radius); background: none; color: var(--color-primary-element); font-weight: bold; cursor: pointer; }
+		/* An action of lesser weight: underlined in the text's colour (the primary colour on the
+		   darker backgrounds falls below 4.5:1 in the dark theme), and 24 px high at least. */
+		#harvester .harvester-tertiary { min-height: 24px; margin: 0 0 0 4px; padding: 2px 8px; border: none; border-radius: var(--border-radius); background: none; color: var(--color-main-text); font-weight: bold; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 		#harvester .harvester-tertiary:hover:not(:disabled) { background: var(--color-background-hover); }
 		#harvester .harvester-browse-button { margin: -4px 0 12px; }
 		#harvester .harvester-try { margin-top: 24px; max-width: 760px; }
@@ -4766,7 +4792,7 @@
 		#harvester .harvester-segmented button { margin: 0; }
 		#harvester .harvester-segmented button[aria-pressed="true"], #harvester .harvester-library-tools button[aria-pressed="true"] { background: var(--color-primary-element-light); color: var(--color-primary-element-light-text, var(--color-main-text)); }
 		#harvester .harvester-tile { position: relative; border-radius: var(--border-radius-large, 8px); }
-		#harvester .harvester-tile > input[type=checkbox] { position: absolute; top: 8px; left: 8px; z-index: 1; margin: 0; width: 20px; height: 20px; opacity: 0.6; }
+		#harvester .harvester-tile > input[type=checkbox] { position: absolute; top: 8px; left: 8px; z-index: 1; margin: 0; width: 24px; height: 24px; opacity: 0.6; }
 		#harvester .harvester-tile:hover > input[type=checkbox], #harvester .harvester-tile > input[type=checkbox]:checked, #harvester .harvester-tile > input[type=checkbox]:focus-visible { opacity: 1; }
 		#harvester .harvester-chosen { background: var(--color-primary-element-light); outline: 2px solid var(--color-primary-element); }
 		#harvester .harvester-drop-target { outline: 2px dashed var(--color-primary-element); background: var(--color-primary-element-light); }

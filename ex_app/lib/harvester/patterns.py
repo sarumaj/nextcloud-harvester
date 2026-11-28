@@ -152,8 +152,12 @@ def flat(values: dict) -> dict:
 def render(template: str, values: dict, giver: str = "the link pattern") -> str:
     """Fills in the template; a value it names that is missing is an error naming it, and what
     should have given it (giver: the link pattern, the message, this release). A list's entries
-    are joined (flat)."""
-    missing = [name for _, name, _, _ in Formatter().parse(template) if name and name not in values]
+    are joined (flat). An empty or numbered field ({} or {0}: Python's positional ones) names no
+    value: an error saying so, not an IndexError of format()."""
+    fields = [name for _, name, _, _ in Formatter().parse(template) if name is not None]
+    if any(name == "" or name.isdigit() for name in fields):
+        raise ValueError(f"{template}: {{}} names no value; write the value's name in the braces, e.g. {{title}}")
+    missing = [name for name in fields if name not in values]
     if missing:
         raise KeyError(f"{template} names {', '.join(missing)}, which {giver} does not give")
     return template.format(**flat(values))
