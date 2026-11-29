@@ -77,6 +77,21 @@ def test_known_episodes_are_left_out():
     assert [item.values["filename"] for item in made.items(known.__contains__)] == ["ep1.mp3"]
 
 
+def test_a_private_feeds_tokens_make_no_new_episodes():
+    # Each fetch signs the enclosure anew (Patreon's token-time and token-hash): the episode is
+    # keyed without them, and the raw address an earlier release keyed it by still counts.
+    signed = PODCAST.replace(b"ep1.mp3", b"ep1.mp3?token-time=1&amp;token-hash=a")
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=signed, headers={"content-type": "application/rss+xml"})
+
+    made = Feed({"url": "https://example.org/podcast.rss"}, {}, httpx.Client(transport=httpx.MockTransport(handler)))
+    items = {item.values["filename"]: item for item in made.items(lambda key: False)}
+    assert items["ep1.mp3"].key == "feed:ep1|https://cdn.example.org/show/ep1.mp3"
+    raw = {"feed:ep1|https://cdn.example.org/show/ep1.mp3?token-time=1&token-hash=a"}
+    assert "ep1.mp3" not in {item.values["filename"] for item in made.items(raw.__contains__)}
+
+
 def test_atom_entries_links():
     made = Feed({"url": "https://example.org/reports.atom", "take": "links", "path": "{year}/{filename}"}, {}, client())
     log: list[str] = []

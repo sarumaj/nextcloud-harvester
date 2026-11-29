@@ -126,6 +126,16 @@ def test_every_file_of_a_post_of_several():
     assert keys == ["pics:7:1", "pics:7:2", "pics:7:3"]
 
 
+def test_a_posts_files_without_num_are_told_apart_by_their_addresses():
+    # An extractor that gives a post's id but no num: the first file keeps the post's key (as
+    # an earlier release keyed it), the others are keyed by their addresses too.
+    messages = [message(7, n) for n in (1, 2, 3)]
+    for found in messages:
+        del found[2]["num"]
+    keys = [item.key for item in gallery(json.dumps(messages)).items(lambda key: False)]
+    assert len(set(keys)) == 3 and keys[0] == "pics:7:0"
+
+
 def test_a_partial_failure_keeps_what_was_listed():
     stdout = json.dumps([message(1), message(2)])
     partial = gallery(stdout, returncode=1, stderr="[gallery-dl][error] HttpError: 500 for page 3\n")

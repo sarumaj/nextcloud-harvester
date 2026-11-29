@@ -1682,6 +1682,7 @@
         "page {number} ({address}): {matching} of {found} links match, {new} new": "strona {number} ({address}): pasuje {matching} z {found} linków, nowych: {new}",
         "{url}: none of the files it loads is of the types to capture": "{url}: żaden z plików, które wczytuje, nie jest z typów do przechwycenia",
         "{what} on {url} ({selector}), page {page}: {error}": "{what} na {url} ({selector}), strona {page}: {error}",
+        "{count} elements to click share the text “{label}” and no value tells them apart: only the first is taken. Pick a value beside them (a date, a title).": "{count} elementów do kliknięcia ma ten sam tekst „{label}” i żadna wartość ich nie rozróżnia: brany jest tylko pierwszy. Wybierz wartość obok nich (datę, tytuł).",
         "the start page has none of the recipe's links: signed out, or the site changed?": "strona startowa nie ma żadnego z linków przepisu: wylogowano czy strona się zmieniła?",
         "the listing (page {number}, {address}) gave nothing: {why}": "lista (strona {number}, {address}) nic nie dała: {why}",
         "a level {level} page (page {number}, {address}) gave nothing: {why}": "strona poziomu {level} (strona {number}, {address}) nic nie dała: {why}",

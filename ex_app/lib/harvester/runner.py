@@ -209,6 +209,14 @@ def numbered(path: str, number: int) -> str:
     return posixpath.join(folder, f"{stem} ({number}){extension}")
 
 
+def same_key(key: str) -> str:
+    """A key as free_path compares it: its address made stable, and what follows its "#" as it
+    is, as that tells apart the files of one address (a clicked element's text and values, a
+    captured page's file)."""
+    address, mark, rest = key.partition("#")
+    return stable_url(address) + mark + rest
+
+
 def free_path(job: Job, library: Library, item, owners: dict[int, str]) -> tuple[str, int | None]:
     """Where the item's file goes, and the ID of the file there already (None: none). A file the
     job saved for another item (two invoices of one day, links all called "Download") is not
@@ -219,7 +227,7 @@ def free_path(job: Job, library: Library, item, owners: dict[int, str]) -> tuple
     number = 1
     # A key recorded before keys were made stable (with a session in its address, say) is the
     # same item's.
-    while file_id is not None and stable_url(owners.get(file_id, item.key)) != stable_url(item.key):
+    while file_id is not None and same_key(owners.get(file_id, item.key)) != same_key(item.key):
         number += 1
         if number > MAX_TWINS:
             raise SourceError(f"{path} and {MAX_TWINS - 1} numbered names are taken by other files of the job")

@@ -29,7 +29,10 @@ pages, rather than the page being scrolled to its end before it is read.
 """
 
 import dataclasses
+import hashlib
+from collections import Counter
 from collections.abc import Callable, Generator, Iterator
+from json import dumps as json_dumps
 from typing import Any
 
 from playwright.sync_api import Error as PlaywrightError
@@ -49,6 +52,36 @@ FULL_PASS = "harvester:full-pass"
 PAGES_TOLD = 20
 
 
+def shared_texts(links: list) -> frozenset:
+    """The texts more than one of a clicked level's elements have (every invoice's "Download"):
+    their text alone does not tell them apart."""
+    return frozenset(text for text, count in Counter(link[1] for link in links).items() if count > 1)
+
+
+def digest(texts: Any) -> str:
+    """A short digest of values' texts, the same from run to run."""
+    return hashlib.sha256(json_dumps(texts, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def clicked_extra(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    url: str, text: str, index: int, tells: list | None, key: str, shared: frozenset
+) -> dict:
+    """What a clicked element carries to Walk.item_of: its place, its values' texts, its key,
+    and the key an earlier release gave it (the page's address and its text), which still counts
+    as known where its text was its own on the page."""
+    former = f"{patterns.stable_url(url)}#{text}"
+    extra = {"_click": index, "_key": key} | ({"_tells": tells} if tells is not None else {})
+    return extra | ({"_former": former} if text not in shared and former != key else {})
+
+
+def clicked_key(listing: str, text: str, tells: list | None) -> str:
+    """A clicked element's key: its listing (the address the listing was opened at, and below a
+    clicked level the element that opened it: Walk.origin), its text, and where its level reads
+    values, a digest of their texts, which tell it from the others of its text."""
+    key = f"{listing}#{text}"
+    return key if tells is None else f"{key}#{digest(tells)}"
+
+
 class StartEmpty(SourceError):
     """The start page has none of the recipe's links: signed out, or the site changed."""
 
@@ -59,8 +92,11 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
     def __init__(self, site: Any, driver: Any, seen: Callable[[str], bool], values: dict | None = None):
         self.site = site
         # The values the walk starts with: a choice's (choose.each), whose files are its own.
-        self.values = values or {}
+        self.values = dict(values or {})
         self.choice = str(self.values.get("choice", ""))
+        # What names the choice in its files' keys (choose.each), and its key of before.
+        self.choice_id = str(self.values.pop("choice_id", "") or self.choice)
+        self.choice_former = str(self.values.pop("choice_former", ""))
         self.driver = driver
         self.seen = seen
         self.recipe: dict = site.recipe
@@ -73,7 +109,21 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         # The links taken so far (by their stable address), and the listing pages read per level
         # (their address and links: a next page among them is a loop).
         self.visited: set[str] = set()
-        self.listed: dict[int, set] = {}
+        # The links taken in the read of a page now (matching()), and how many of them had another's
+        # text and values: elements nothing tells apart.
+        self.read_now: set[str] = set()
+        self.alike = 0
+        self.alike_text = ""
+        self.shared: frozenset = frozenset()
+        # Each level's listing as a clicked element's key names it (origin()), and the one of the
+        # level being read (matching()).
+        self.origins: dict[int, str] = {}
+        # Each level's listing now, its pages marked apart from other listings' (repeated()).
+        self.scopes: dict[int, str] = {}
+        self.here = ""
+        # The files' keys taken in this walk: two links of one key (a key template's) are one.
+        self.keys_taken: set[str] = set()
+        self.listed: dict[tuple, set] = {}
         self.opened = 0
         # What the level's links on the page read last were: found, and matching (matching()).
         self.counted = (0, 0)
@@ -145,8 +195,13 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         recipe had a key template) still counts: the link as it was. A page to capture files of
         is known once it is done."""
         if item.key.startswith(keep.CAPTURED) or self.choice:
-            return self.seen(item.key)
+            return self.seen(item.key) or any(self.seen(key) for key in item.former)
+        if item.former and any(self.seen(key) for key in item.former):
+            return True
         link = item.values["url"]
+        if item.trigger is not None:
+            # A clicked element's address is its listing's, which is no file's.
+            return self.seen(item.key)
         return self.seen(item.key) or self.seen(patterns.stable_url(link)) or self.seen(link)
 
     def paced(self, make: Callable[..., Any], *args: Any) -> Any:
@@ -164,8 +219,15 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         kind = "follow" if spec is not self.recipe["links"] else "links"
         try:
             links, event = self.candidates(page, spec, clicked, where[0])
+            # A clicked element's text alone does not tell it from others of the same text (every
+            # invoice's "Download"): those are told apart by their values' texts (take()).
+            self.read_now, self.alike = set(), 0
+            self.shared = shared_texts(links) if clicked else frozenset()
+            self.here = self.origins.get(where[0], "")
             found = [
-                entry for index, link in enumerate(links) if (entry := self.take(spec, link, values, clicked, index))
+                entry
+                for index, link in enumerate(links)
+                if (entry := self.take(spec, link, values, clicked, index, self.shared))
             ]
         except FAULTS as error:
             # A fault of Harvester's (or of a recipe it took): which level, page and elements, with
@@ -185,6 +247,16 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
             raise SourceError(line) from error
         event |= {"level": where[0], "page": where[1], "kind": kind} | ({"choice": self.choice} if self.choice else {})
         self.counted = (len(links), len(found))
+        if self.alike and self.once("alike"):
+            self.site.report(
+                "warning",
+                said(
+                    "{count} elements to click share the text “{label}” and no value tells them apart: only"
+                    " the first is taken. Pick a value beside them (a date, a title).",
+                    count=self.alike + 1,
+                    label=self.alike_text,
+                ),
+            )
         what = self.site.observe(event | {"found": len(links), "matching": len(found)})
         # A JSON listing has no page to picture.
         if what and not isinstance(page, jsonlist.JsonPage):
@@ -206,22 +278,49 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         what = said("file links") if spec is self.recipe["links"] else said("level {level}", level=level + 1)
         return self.site.listed(self.driver, page, spec, what)
 
-    def take(self, spec: dict, link: tuple, values: dict, clicked: bool, index: int) -> tuple | None:
+    def take(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self, spec: dict, link: tuple, values: dict, clicked: bool, index: int, shared: frozenset = frozenset()
+    ) -> tuple | None:
         """A link (address, text, the values' texts) as the level takes it, with its values
-        (a click link's place among the elements as _click); None when its pattern does not
-        match, its values belong to another listing, or it was taken already."""
+        (a click link's place among the elements as _click, and the values' texts that tell
+        it from others of its text, shared, as _tells); None when its pattern does not match,
+        its values belong to another listing, or it was taken already."""
         url, text, *texts = link
         groups = self.groups(spec, text if clicked else url, values)
-        taken = f"{patterns.stable_url(url)}#{text}" if clicked else patterns.stable_url(url)
-        if groups is None or taken in self.visited:
+        read = texts[0] if texts else None
+        # A clicked element is told by its values' texts wherever its level reads them, so that
+        # its key does not change when a second element of its text appears.
+        tells = (
+            read
+            if clicked and spec.get("values") and any(value not in (None, "", []) for value in read or [])
+            else None
+        )
+        if clicked:
+            taken = clicked_key(self.here or patterns.stable_url(url), text, tells)
+        elif spec is self.recipe.get("links") and self.key_template:
+            # The key template tells the files apart (files()): links whose stable addresses are
+            # the same are still other files.
+            taken = url
+        else:
+            taken = patterns.stable_url(url)
+        if groups is None:
+            return None
+        if taken in self.visited:
+            # Another element of this read of the same text and values: nothing tells them apart.
+            if clicked and text in shared and tells is None and taken in self.read_now:
+                self.alike += 1
+                self.alike_text = text
             return None
         self.visited.add(taken)
+        self.read_now.add(taken)
         if spec.get("values"):
             # A date's year, month and day where the link's pattern gives none. A link read
             # without its values' texts (none found) has them all missing.
             read = texts[0] if texts else [None] * len(spec["values"])
             groups |= patterns.page_values(spec["values"], read, pattern_search, groups)
-        return url, text, groups | ({"_click": index} if clicked else {})
+        if not clicked:
+            return url, text, groups
+        return url, text, groups | clicked_extra(url, text, index, tells, taken, shared)
 
     def groups(self, spec: dict, text: str, values: dict) -> dict | None:
         """The values the level's pattern takes from a link (its address, or a click link's
@@ -264,12 +363,18 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
     def item_of(self, link: str, text: str, number: int, values: dict, page: Any) -> Item:
         """The file of a link (Site.item) with its listing as Referer; a click link's with what
         clicks it; keyed by the recipe's key template if it has one."""
-        index = values.pop("_click", None)
+        # What take() gave a clicked element: its place, values' texts, key and key of before.
+        index, tells, key, former = (values.pop(name, None) for name in ("_click", "_tells", "_key", "_former"))
         referer = page.url if isinstance(page, jsonlist.JsonPage) else self.driver.address(page)
         made = self.site.item(link, text, number, values, referer)
         if index is not None:
-            trigger = (page, self.recipe["links"]["selector"], index, text)
-            made = dataclasses.replace(made, trigger=trigger, key=f"{patterns.stable_url(link)}#{text}")
+            # The values' texts that tell it from the others of its text find it again if the
+            # page changed (clicks.element_at).
+            links = self.recipe["links"]
+            trigger = (page, links["selector"], index, text, (links.get("values") or [], tells) if tells else None)
+            made = dataclasses.replace(
+                made, trigger=trigger, key=key or clicked_key(link, text, tells), former=(former,) if former else ()
+            )
         if self.key_template:
             try:
                 made = dataclasses.replace(made, key="key:" + patterns.render(self.key_template, made.values))
@@ -277,7 +382,10 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
                 pass  # a value the link lacks: its address tells it, as without a template
         if self.choice:
             # Each choice's files are its own (an account's statement may have another's address).
-            made = dataclasses.replace(made, key=f"choice:{self.choice}#{made.key}")
+            formers = [f"choice:{self.choice_id}#{key}" for key in made.former]
+            if self.choice_former:
+                formers += [f"choice:{self.choice_former}#{key}" for key in (made.key, *made.former)]
+            made = dataclasses.replace(made, key=f"choice:{self.choice_id}#{made.key}", former=tuple(formers))
         # A page to capture files of is no file: its key marks it as done (captured).
         return dataclasses.replace(made, key=keep.CAPTURED + made.key) if self.capture else made
 
@@ -286,6 +394,7 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         or only known ones while known files end the run)."""
         found = self.matching(page, self.recipe["links"], (level, number), values)
         made = [self.item_of(link, text, number, values | groups, page) for link, text, groups in found]
+        made = [entry for entry in made if not (entry.key in self.keys_taken or self.keys_taken.add(entry.key))]
         self.site.ahead([entry.key for entry in made])
         new = [entry for entry in made if not self.known(entry)]
         self.page_line(page, number, len(new))
@@ -348,13 +457,21 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
             return False
         return False
 
-    def repeated(self, page: Any, level: int, spec: dict) -> bool:
-        """Whether the page was read already at its level (a next page that links back, a last
-        page linking to itself): its listing ends there, said in the log."""
-        seen_here = self.listed.setdefault(level, set())
+    def repeated(self, page: Any, level: int, spec: dict, listing: str = "") -> bool:
+        """Whether the page was read already in its listing (listing: the level's and the values
+        of the levels above it; a next page that links back, a last page linking to itself): its
+        listing ends there, said in the log. Elements without an address (buttons that are
+        clicked) mark a page by their texts and values' texts; where nothing tells them apart (a
+        page of "Download" buttons is every page) the page is not marked, and the Pages limit
+        ends a listing that loops."""
+        seen_here = self.listed.setdefault((level, listing), set())
         # By its links (with its address while it has none): a page of a script's buttons keeps
         # its address, and the first page may come back under another one (/list?p=1 for /list).
         links = tuple(map(tuple, self.driver.links(page, spec["selector"])))
+        if links and any(not url for url, *_ in links):
+            links = self.unaddressed(page, spec, links)
+            if links is None:
+                return False
         marks = {("links", links) if links else ("address", patterns.stable_url(self.driver.address(page)))}
         if marks & seen_here:
             self.site.report(
@@ -367,6 +484,28 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
             return True
         seen_here |= marks
         return False
+
+    def origin(self, url: Any, level: int, page: Any) -> str:
+        """A listing's name in its clicked elements' keys: the address it was opened at (the page
+        the steps ended on for none), so that an element on its next page (?page=2) keeps its
+        key; below a clicked level, the element that opened it (its listing's name, text and
+        values' digest), so that a dialog's elements are told by the row that opened it."""
+        if isinstance(url, Target):
+            told = f"#{digest(url.told[1])}" if url.told else ""
+            return f"{self.origins.get(level - 1) or patterns.stable_url(url.address)}#{url.text}{told}"
+        if url:
+            return patterns.stable_url(str(url))
+        return patterns.stable_url(page.url if isinstance(page, jsonlist.JsonPage) else self.driver.address(page))
+
+    def unaddressed(self, page: Any, spec: dict, links: tuple) -> tuple | None:
+        """A page's mark of elements without an address: their texts with their values' texts,
+        or None where the texts alone are all it has and some repeat (nothing tells it from the
+        next page of such buttons)."""
+        if spec.get("values"):
+            found = self.driver.valued_targets(page, spec["selector"], spec["values"])
+            return tuple((text, json_dumps(read, ensure_ascii=False)) for text, read in found)
+        texts = [text for _, text, *_ in links]
+        return None if len(set(texts)) < len(texts) else links
 
     def following(self, page: Any, level: int, number: int) -> Any:
         """The listing's next page after this one at the level, or None (no next page there): the
@@ -396,8 +535,11 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
         Target, with the next level's selector to wait for where it lands), text and values."""
         url, text, groups = link
         index = groups.pop("_click")
+        tells = groups.pop("_tells", None)
+        told = (spec.get("values") or [], tells) if tells is not None else None
         after = self.follow[level + 1] if level + 1 < len(self.follow) else self.recipe["links"]
-        return Target(page, spec["selector"], index, text, url, spec, str(after.get("selector") or "")), text, groups
+        wait_for = str(after.get("selector") or "")
+        return Target(page, spec["selector"], index, text, url, spec, wait_for, told), text, groups
 
     def once(self, what: str) -> bool:
         """Whether a line of the walk (what: its kind and level) is said for the first time in
@@ -460,6 +602,10 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
             return
         # The values picked on the page this level's link opened (its first), kept for its next pages.
         picked: dict = {}
+        # Which listing of the level this is: its address and the values of the levels above it
+        # (each year's issues are a listing of their own).
+        self.origins[level] = self.origin(url, level, page)
+        self.scopes[level] = json_dumps([self.origins[level], values], sort_keys=True, default=str)
         try:
             for number in range(1, int(self.site.settings["max_pages"]) + 1):
                 if spec.get("wait_for") and number == 1 and self.once(f"wait {level}"):
@@ -474,7 +620,7 @@ class Walk:  # pylint: disable=too-many-instance-attributes,too-many-public-meth
                         ),
                     )
                 self.driver.expand(page, spec)
-                if self.repeated(page, level, spec) and number > 1:
+                if self.repeated(page, level, spec, self.scopes[level]) and number > 1:
                     return
                 read = self.read_page(page, level, number, values | picked)
                 picked |= {name: value for name, value in read.items() if name not in pageinfo.BUILT_IN}

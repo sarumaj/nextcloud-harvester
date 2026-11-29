@@ -200,6 +200,10 @@ class Gallery(Source):
                 if post
                 else f"{data.get('category', 'gallery')}:{url}"
             )
+            if post and "num" not in data and any(key == earlier for earlier, _, _ in found):
+                # A post's further file where the extractor gives no num: told by its address
+                # (the first keeps the post's key, as before).
+                key = f"{key}:{patterns.stable_url(url)}"
             found.append((key, url, data))
         self.report("info", said_n("gallery-dl listed %n file", "gallery-dl listed %n files", len(found)))
         self.ahead([key for key, _, _ in found])

@@ -388,10 +388,10 @@ class BrowserDriver(Driver):  # pylint: disable=too-many-instance-attributes,too
 
     def click_download(self, trigger: tuple, dest: BinaryIO, settings: dict) -> str:
         # The element at its place, unless the page changed meanwhile: then the one of its text.
-        page, selector, index, text = trigger
+        page, selector, text = trigger[0], trigger[1], trigger[3]  # of element_at's arguments
         what = f"clicking “{text}” ({selector})"
         try:
-            with clicks.clicked_file(page, clicks.element_at(page, selector, index, text), what, STEP_TIMEOUT) as came:
+            with clicks.clicked_file(page, clicks.element_at(*trigger), what, STEP_TIMEOUT) as came:
                 kind, got = came
                 if kind == "address":
                     return self._shown_file(got, dest, settings, self.address(page))

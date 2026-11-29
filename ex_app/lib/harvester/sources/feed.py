@@ -144,8 +144,10 @@ class Feed(Source):
 
     def items(self, seen: Callable[[str], bool]) -> Iterator[Item]:
         feed, entries = self.entries()
+        # Keyed by the address without what changes from fetch to fetch (a private feed's token,
+        # a signed address): the raw address, as an earlier release keyed it, still counts.
         found = [
-            (f"feed:{entry.get('id') or entry.get('link') or ''}|{url}", url, entry)
+            (f"feed:{entry.get('id') or entry.get('link') or ''}|{patterns.stable_url(url)}", url, entry)
             for entry in entries
             for url in self.files(entry)
         ]
@@ -161,7 +163,7 @@ class Feed(Source):
         )
         self.ahead([key for key, _, _ in found])
         for key, url, entry in found:
-            if seen(key):
+            if seen(key) or seen(f"{key.partition('|')[0]}|{url}"):
                 continue
             yield self.item(key, url, entry, feed)
 
