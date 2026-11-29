@@ -35,7 +35,17 @@ def walker(texts: list) -> types.SimpleNamespace:
         targets=lambda page, selector: [text for text, _ in texts],
         valued_targets=lambda page, selector, specs: texts,
     )
-    state = types.SimpleNamespace(visited=set(), driver=driver, recipe=RECIPE, read_names=set())
+    state = types.SimpleNamespace(
+        visited=set(),
+        read_now=set(),
+        alike=0,
+        alike_text="",
+        here="",
+        key_template="",
+        driver=driver,
+        recipe=RECIPE,
+        read_names=set(),
+    )
     state.groups = lambda spec, text, values: walk.Walk.groups(state, spec, text, values)
     return state
 
@@ -45,9 +55,14 @@ def test_a_clicked_level_reads_its_values():
     links, where = walk.Walk.candidates(state, None, RECIPE["follow"][0], True, 0)
     assert where == {"url": "https://shop.example/", "selector": "div.card"}
     taken = [walk.Walk.take(state, RECIPE["follow"][0], link, {}, True, index) for index, link in enumerate(links)]
-    assert taken[0] == ("https://shop.example/", "Issue 3", {"year": "2024", "_click": 0})
-    # A card without the value: the value is missing, no failure.
-    assert taken[1] == ("https://shop.example/", "Issue 4", {"_click": 1})
+    shown = [(url, text, {k: v for k, v in groups.items() if k in ("year", "_click")}) for url, text, groups in taken]
+    assert shown[0] == ("https://shop.example/", "Issue 3", {"year": "2024", "_click": 0})
+    # Keyed by its value's text, the key of before (the page and its text) still counting.
+    assert taken[0][2]["_key"] == walk.clicked_key("https://shop.example/", "Issue 3", ["2024"])
+    assert taken[0][2]["_former"] == "https://shop.example/#Issue 3"
+    # A card without the value: the value is missing, no failure, keyed by its text.
+    assert shown[1] == ("https://shop.example/", "Issue 4", {"_click": 1})
+    assert taken[1][2]["_key"] == "https://shop.example/#Issue 4" and "_former" not in taken[1][2]
 
 
 def test_a_link_read_without_its_values_misses_them():
@@ -56,7 +71,7 @@ def test_a_link_read_without_its_values_misses_them():
     assert walk.Walk.take(state, RECIPE["follow"][0], ("https://shop.example/", "Issue 5"), {}, True, 0) == (
         "https://shop.example/",
         "Issue 5",
-        {"_click": 0},
+        {"_click": 0, "_key": "https://shop.example/#Issue 5"},
     )
 
 

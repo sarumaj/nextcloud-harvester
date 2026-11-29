@@ -1552,6 +1552,7 @@
         "page {number} ({address}): {matching} of {found} links match, {new} new": "Seite {number} ({address}): {matching} von {found} Links passen, {new} neu",
         "{url}: none of the files it loads is of the types to capture": "{url}: keine der Dateien, die sie lädt, ist von den zu erfassenden Typen",
         "{what} on {url} ({selector}), page {page}: {error}": "{what} auf {url} ({selector}), Seite {page}: {error}",
+        "{count} elements to click share the text “{label}” and no value tells them apart: only the first is taken. Pick a value beside them (a date, a title).": "{count} anzuklickende Elemente haben denselben Text „{label}“, und kein Wert unterscheidet sie: Nur das erste wird genommen. Wählen Sie einen Wert daneben aus (ein Datum, einen Titel).",
         "the start page has none of the recipe's links: signed out, or the site changed?": "Die Startseite hat keinen der Links des Rezepts: abgemeldet, oder hat sich die Website geändert?",
         "the listing (page {number}, {address}) gave nothing: {why}": "die Übersicht (Seite {number}, {address}) lieferte nichts: {why}",
         "a level {level} page (page {number}, {address}) gave nothing: {why}": "eine Seite der Ebene {level} (Seite {number}, {address}) lieferte nichts: {why}",

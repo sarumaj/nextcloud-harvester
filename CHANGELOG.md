@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### Fixed
+
+- File links that are clicked and share their text (every invoice's *Download PDF*) gave one file
+  a run: the first was taken and the others counted as the same link (*1 of 45 links match*). They
+  are told apart by their values' texts now (**Pick a value**: a date, a title beside them), each
+  clicked where it is even if the page moved it, and so are the elements of a clicked level to
+  follow; without such a value the progress log says that only the first is taken. A file link
+  whose text is its own keeps its key, so its file stays known; of links that share a text, the
+  one file downloaded before may come again once. Files of one listing that get the same name
+  (the default File name of such links) were taken for one file, the second *already there*:
+  they are numbered now (*invoices (2)*), as other files of one name are.
+- More things that were taken for one, or for new ones each run:
+  - Clicked elements are keyed by the address their listing was opened at, not the page they
+    are on now: an invoice pushed to `?page=2` by a new one is no new file, and *Stop at known
+    files* stops again. Below a clicked row, a dialog's file is keyed by the row that opened it
+    (each row's single *Download PDF* was one file). Where the level reads values, their texts
+    are part of the key from the first element on, so it does not change when a second of its
+    text appears.
+  - A next page of elements of one text (every page's *Download PDF*) was taken for a loop and
+    ended the listing after page 1: such pages are told apart by their values' texts, and the
+    loop check is per listing (each year's), no longer across a level's listings.
+  - `sid` is dropped from a link's address only where its value is a session's (long, letters
+    and digits): `getfile.php?sid=123` names the file. A single-page app's route (`#/doc/1`)
+    stays in the address. Azure's signature (`sig`, `st`, `se`), `access_token` and a private
+    feed's `token-time` and `token-hash` are dropped: such files were new on every run.
+  - A feed's episode is keyed by its address without those tokens (Patreon's feeds gave every
+    episode anew each run); the key of before still counts.
+  - Links whose addresses are the same without a session are other files where the recipe's key
+    template tells them apart (the second was dropped); two links of one key are one file.
+  - Choices: two dropdown entries of one text (two children *Anna*) are each chosen, the right
+    one clicked, their files apart. A choice is keyed by what stays: a list's value (an
+    account's number, where its text may show a balance that made every file new), the step's
+    pattern's named groups, else its text; files keyed by the choice's text before still count.
+  - A gallery post's files where the extractor gives no number were one file: the further ones
+    are keyed by their addresses (the first keeps its key).
+
 ## 0.15.3 - 2026-11-28
 
 ### Changed

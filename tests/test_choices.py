@@ -15,6 +15,7 @@ from fake_site import PDF, SITE, Site
 from harvester import choices
 from harvester.browser.steps import StepList
 from harvester.recipe import check_recipe, step_label, uses_browser
+from harvester.sources import choose
 from harvester.sources import site as site_module
 
 # The bank: an account chosen in a list opens its statements, whose files have the same addresses
@@ -31,6 +32,11 @@ for (const li of menu.querySelectorAll('li')) li.onclick = () => {
 }
 </script></body></html>"""
 
+# Two children of one name: each entry is another child, with files of its own.
+TWINS = PORTAL.replace("<li>Anna</li><li>Ben</li>", '<li data-n="1">Anna</li><li data-n="2">Anna</li>').replace(
+    "${li.textContent.toLowerCase()}", "${li.textContent.toLowerCase()}${li.dataset.n}"
+)
+
 
 class Bank(Site):  # pylint: disable=too-few-public-methods
     """The fake site with the bank's and the school's pages, and the years' listings."""
@@ -45,8 +51,8 @@ class Bank(Site):  # pylint: disable=too-few-public-methods
             self.requests.append(url)
             links = '<a class="file" href="/doc/1.pdf">Statement 1</a><a class="file" href="/doc/2.pdf">Statement 2</a>'
             return 200, html, f"<html><body>{links}</body></html>".encode()
-        if path == "portal":
-            return 200, html, PORTAL.encode()
+        if path in ("portal", "twins"):
+            return 200, html, {"portal": PORTAL, "twins": TWINS}[path].encode()
         if path.startswith("years/"):
             year = path.split("/")[1]
             return 200, html, f'<html><body><a class="file" href="/y/{year}.pdf">{year}</a></body></html>'.encode()
@@ -96,6 +102,31 @@ def test_a_dropdowns_entries_are_chosen_and_a_choice_that_fails_is_a_gap(monkeyp
     _, library, log = run(made)
     assert sorted(library.files) == ["/In/Ben.pdf"] and made.gaps == 1
     assert any(line.startswith("the choice “Carl” failed:") for line in log)
+
+
+@needs_chromium
+def test_a_dropdowns_entries_of_one_text_are_each_chosen_with_files_of_their_own(monkeypatch):
+    recipe = {
+        "steps": [
+            {"action": "goto", "url": f"{SITE}/twins"},
+            {"action": "each", "selector": "button.child", "option": "ul.menu li"},
+        ],
+        "links": {"selector": "a.file", "pattern": r"/reports/(?P<name>\w+)\.pdf$"},
+    }
+    message, library, log = run(source(Bank(), monkeypatch, recipe, path="{name}.pdf"))
+    assert message == "2 downloaded", log
+    assert sorted(library.files) == ["/In/anna1.pdf", "/In/anna2.pdf"]
+
+
+def test_a_choice_is_named_in_its_keys_by_what_stays():
+    # A list's value (the account's number) rather than its text, which may change (a balance);
+    # the pattern's named groups where it has them; a text twice numbered.
+    select = choose.Chooser(1, {"action": "each", "selector": "select#a"}, [])
+    assert select.identities([("Checking (50 €)", "1"), ("Savings", "Savings")]) == ["1", "Savings"]
+    grouped = choose.Chooser(1, {"action": "each", "selector": "b", "option": "li", "pattern": r"(?P<no>\d{4})"}, [])
+    assert grouped.identities([("Checking 1234 (50 €)", "Checking 1234 (50 €)")]) == ["1234"]
+    dropdown = choose.Chooser(1, {"action": "each", "selector": "b", "option": "li"}, [])
+    assert dropdown.identities([("Anna", "Anna"), ("Anna", "Anna"), ("Ben", "Ben")]) == ["Anna", "Anna (2)", "Ben"]
 
 
 @needs_chromium

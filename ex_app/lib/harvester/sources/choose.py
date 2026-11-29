@@ -64,7 +64,32 @@ class Chooser:
                 raise SourceError(f"{step['selector']} is no list (<select>): a dropdown needs its entries (option)")
         pattern = str(step.get("pattern") or "")
         found = [(text, value) for text, value in found if not pattern or pattern_search(pattern, text)]
-        return list(dict.fromkeys(found))[: choices.CHOICES_MAX]
+        # A dropdown's entries of one text are other choices (two accounts both "Checking"); a
+        # list's option repeated is the same one.
+        return (found if step.get("option") else list(dict.fromkeys(found)))[: choices.CHOICES_MAX]
+
+    def identities(self, found: list[tuple[str, str]]) -> list[str]:
+        """What tells each choice from the others from run to run, for its files' keys: the
+        step's pattern's named groups where it has them (an account's number in "Checking
+        1234 (balance 50 €)"), else a list's value where it differs from its text, else its
+        text; numbered (" (2)") where two are the same."""
+        pattern = str(self.step.get("pattern") or "")
+        made = []
+        for text, value in found:
+            match = pattern_search(pattern, text) if pattern else None
+            groups = [str(group) for group in match.groupdict().values() if group] if match else []
+            if groups:
+                made.append("|".join(groups))
+            elif not self.step.get("option") and value != text:
+                made.append(value)
+            else:
+                made.append(text)
+        counted: dict[str, int] = {}
+        numbered = []
+        for identity in made:
+            counted[identity] = counted.get(identity, 0) + 1
+            numbered.append(identity if counted[identity] == 1 else f"{identity} ({counted[identity]})")
+        return numbered
 
     def shown(self, target: Any, timeout: float) -> None:
         """Shows the dropdown's entries: a click on its element, unless they show already (a menu
@@ -74,9 +99,12 @@ class Chooser:
             target.click(self.step["selector"], timeout=timeout)
         target.wait_for_selector(self.step["option"], state="visible", timeout=timeout)
 
-    def choose(self, page: Any, choice: tuple[str, str], again: bool, timeout: float) -> None:
+    def choose(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self, page: Any, choice: tuple[str, str], again: bool, timeout: float, occurrence: int = 0
+    ) -> None:
         """Chooses the option on the page (again: after the first, back at the step's address
-        before), and waits for what it started."""
+        before; occurrence: which of the dropdown's entries of its text), and waits for what it
+        started."""
         step = self.step
         if again and self.address:
             page.goto(self.address, wait_until="domcontentloaded")
@@ -88,7 +116,9 @@ class Chooser:
         if step.get("option"):
             self.shown(target, timeout)
             texts = target.eval_on_selector_all(step["option"], TARGETS)
-            element_at(target, step["option"], texts.index(text) if text in texts else len(texts), text).click()
+            places = [index for index, found in enumerate(texts) if found == text]
+            place = places[occurrence] if occurrence < len(places) else len(texts)
+            element_at(target, step["option"], place, text).click()
         else:
             try:
                 target.select_option(step["selector"], value=value, timeout=timeout)
@@ -119,9 +149,11 @@ def each(site: Any, driver: Any, timeout: float) -> Iterator[dict]:
         choices=listed(site.choices),
     )
     site.report("info", line)
+    identities = chooser.identities(found)
+    texts = [text for text, _ in found]
     for index, choice in enumerate(found):
         try:
-            chooser.choose(page, choice, index > 0, timeout)
+            chooser.choose(page, choice, index > 0, timeout, texts[:index].count(choice[0]))
             driver.replay_rest([(number, choices.filled(step, *choice)) for number, step in chooser.rest])
         except ChallengeError:
             raise
@@ -130,4 +162,7 @@ def each(site: Any, driver: Any, timeout: float) -> Iterator[dict]:
             why = (str(error) or type(error).__name__).splitlines()[0]
             site.report("info", said("the choice “{choice}” failed: {why}", choice=choice[0], why=why))
             continue
-        yield {"choice": choice[0], "choice_value": choice[1]}
+        # Its files' keys name it by its identity; the key an earlier release gave them (its text)
+        # still counts where no other choice has its text.
+        former = choice[0] if texts.count(choice[0]) == 1 and identities[index] != choice[0] else ""
+        yield {"choice": choice[0], "choice_value": choice[1], "choice_id": identities[index], "choice_former": former}

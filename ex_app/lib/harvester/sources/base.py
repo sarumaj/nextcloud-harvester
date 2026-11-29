@@ -231,6 +231,8 @@ class Item:
     pending: bool = field(default=False, compare=False)
     # What starts its download when it has no address (an element the browser clicks).
     trigger: Any = field(default=None, hash=False, compare=False, repr=False)
+    # Keys an earlier release gave the same file, which still make it known.
+    former: tuple[str, ...] = field(default=(), hash=False, compare=False)
 
 
 @dataclass(frozen=True)

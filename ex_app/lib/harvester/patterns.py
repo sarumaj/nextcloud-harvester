@@ -77,39 +77,64 @@ def is_year(value: str) -> bool:
 
 
 # The parts of a link's address that change from visit to visit while the file stays the same:
-# a session in the path (;jsessionid=...) or the query (sid, PHPSESSID), the signature and expiry
-# of a presigned address (S3's X-Amz-*, Google's X-Goog-*, CloudFront's Expires, Signature and
-# Key-Pair-Id), and trackers (utm_*, fbclid, gclid, ...). Lowercase; the prefixes end with a
-# dash or an underscore.
+# a session in the path (;jsessionid=...) or the query (PHPSESSID), the signature and expiry of a
+# presigned address (S3's X-Amz-*, Google's X-Goog-*, CloudFront's Expires, Signature and
+# Key-Pair-Id), tokens of a sign-in (access_token, ...) and of a private feed (Patreon's
+# token-time, token-hash), and trackers (utm_*, fbclid, gclid, ...). Lowercase; the prefixes end
+# with a dash or an underscore.
 VOLATILE = frozenset(
-    {"jsessionid", "phpsessid", "sid", "sessionid", "session_id", "sessid", "aspsessionid", "cfid", "cftoken"}
+    {"jsessionid", "phpsessid", "aspsessionid", "cfid", "cftoken", "access_token", "id_token", "auth_token"}
     | {"expires", "signature", "key-pair-id", "googleaccessid", "fbclid", "gclid", "dclid", "msclkid", "yclid"}
-    | {"mc_cid", "mc_eid", "_ga", "_gl", "igshid"}
+    | {"mc_cid", "mc_eid", "_ga", "_gl", "igshid", "token-time", "token-hash"}
 )
 VOLATILE_PREFIXES = ("utm_", "x-amz-", "x-goog-")
+# Names that are a session where their value looks like one (long, of letters and digits mixed),
+# and the file's own number where it is short (getfile.php?sid=123 names the document).
+SESSION_NAMES = frozenset({"sid", "sessionid", "session_id", "sessid"})
+SESSION_VALUE = re.compile(r"^(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_-]{16,}$|^[0-9a-fA-F]{24,}$")
+# An Azure shared access signature: its signature and its start and expiry (sig, st, se) change
+# with each address made; st and se alone are no part of it.
+SAS = frozenset({"sig", "st", "se"})
 
 
-def _volatile(name: str) -> bool:
+def _volatile(name: str, value: str = "", sas: bool = False) -> bool:
     name = unquote(name).lower()
-    return name in VOLATILE or name.startswith(VOLATILE_PREFIXES)
+    if name in SESSION_NAMES:
+        return bool(SESSION_VALUE.match(unquote(value)))
+    return name in VOLATILE or name.startswith(VOLATILE_PREFIXES) or (sas and name in SAS)
 
 
 def stable_url(url: str) -> str:
-    """The address without what changes between visits (VOLATILE, the fragment): what tells
-    a file, or a page, from another across runs. Any other address (no such parts, or not of
-    http(s)) comes back as it is, character for character, so a key recorded before stays."""
+    """The address without what changes between visits (VOLATILE, a session's value, an Azure
+    signature, the fragment but a route's, #/ or #!): what tells a file, or a page, from another
+    across runs. Any other address (no such parts, or not of http(s)) comes back as it is,
+    character for character, so a key recorded before stays."""
     if not url.lower().startswith(("http://", "https://")):
         return url
-    base, _, _ = url.partition("#")
+    base, hashed, fragment = url.partition("#")
+    # A single-page app's route (#/doc/1, #!/doc/1) is the document, not a place on the page.
+    route = hashed + fragment if fragment.startswith(("/", "!")) else ""
     address, mark, query = base.partition("?")
+    kept = _kept_query(query) if mark else ""
+    return _path_without_session(address) + ("?" + kept if kept else "") + route
+
+
+def _path_without_session(address: str) -> str:
+    """The address without a parameter of a path's segment that is a session (;jsessionid=...,
+    where Java's servlets put it)."""
     segments = address.split("/")
-    # A parameter of a path's segment (;jsessionid=...): Java's servlets put the session there.
     for index, segment in enumerate(segments[3:], 3):
         name, semicolon, rest = segment.partition(";")
-        if semicolon and _volatile(rest.split("=", 1)[0]):
+        if semicolon and _volatile(*rest.split("=", 1)):
             segments[index] = name
-    kept = [pair for pair in query.split("&") if pair and not _volatile(pair.split("=", 1)[0])] if mark else []
-    return "/".join(segments) + ("?" + "&".join(kept) if kept else "")
+    return "/".join(segments)
+
+
+def _kept_query(query: str) -> str:
+    """The query without its volatile parameters (an Azure signature's st and se only with sig)."""
+    pairs = [pair.split("=", 1) for pair in query.split("&") if pair]
+    sas = any(unquote(pair[0]).lower() == "sig" for pair in pairs)
+    return "&".join("=".join(pair) for pair in pairs if not _volatile(*pair, sas=sas))
 
 
 def link_values(url: str, text: str, page: int) -> dict:

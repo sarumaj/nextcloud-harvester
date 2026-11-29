@@ -707,10 +707,18 @@ is a job like any other; what you upload or move there leaves no name in plain.
   are. Each is checked as any download (its types, its smallest and largest size, before
   anything is copied; never a web page: a click that only leads to one fails its file after ten
   seconds); the tabs it opened close and its own tab goes back to the listing. `{disposition}`
-  is the name the file came with, and such a file is told apart by its listing and its text
-  unless the recipe has a key. Each level (an entry of `follow`, or
-  `links`) may load more of its pages before they are read: `"scroll": 20` (rounds, as the
-  scroll step) and `"load_more": "button.more"`, clicked until it is gone or the page stops
+  is the name the file came with. Unless the recipe has a key, such a file is told apart by its
+  listing (the address the listing was opened at, so that a file pushed to `?page=2` keeps its
+  key; below a clicked level, the element that opened it, so that each row's dialog is its
+  own), its text, and where the level reads values (**Pick a value** beside them: a date, a
+  title), their texts: elements of the same text (every invoice's *Download PDF*) are told
+  apart so, and each is clicked where it is then, found again by its text and values if the
+  page moved it. Without a value that tells them apart only the first is taken, and the progress
+  log says so. Values that change while the file stays (*open*, *paid*, an amount still due)
+  would make it new: give such links a key of the values that stay (`"key": "{date}"`). Pages of
+  such elements are told from the next page by their values' texts too. Each level (an entry of
+  `follow`, or `links`) may load more of its pages before they are read: `"scroll": 20` (rounds, as
+  the scroll step) and `"load_more": "button.more"`, clicked until it is gone or the page stops
   growing (50 times or a minute at most). These need the browser, as does a next page that is a
   button (`"buttons": true`): over HTTP such a page says so instead of ending after page one.
   A recipe is checked when the job is saved: the kinds of its parts (text, numbers, lists), the
@@ -720,7 +728,8 @@ is a job like any other; what you upload or move there leaves no name in plain.
   have `"click": true` for elements without an address that open an entry (a row, a card, a
   button): `{"selector": "tr.invoice", "pattern": "^Invoice (?P<number>\\d+)", "click": true}`.
   Its pattern is searched in each element's text (as a clicked file link's), whose groups are
-  values for the levels below; the elements are told apart by their text and their place. The
+  values for the levels below; the elements are told apart by their text and their values'
+  texts, else their place. The
   job clicks each in turn, takes where it lands (its tab at another address, a new tab or
   popup, or the page changed in place: a single-page app's route, a dialog), waits for the
   next level's elements there (five seconds, then for the network to go quiet), reads the
@@ -757,11 +766,14 @@ is a job like any other; what you upload or move there leaves no name in plain.
   links' key, in the listing's address (`"start": "https://…/years/{choice}"`) and a JSON
   listing's (its address, a body's `"{choice}"`), and in the steps after it (a value filled in,
   an address opened). Files are told apart per choice: the same address may give each account
-  its own statement. For the next choice the job opens the address the page had at the step and
-  chooses again there. A choice that fails (an option gone) is a gap of the run, said in the log
-  (`the choice “Savings” failed: …`); a later choice whose listing is empty is said too, not
-  taken for a sign-out. One step `each` a recipe, after the sign-in, and only in the first tab;
-  it needs the browser.
+  its own statement. A choice is named in its files' keys by what stays: a list's value (the
+  account's number, where its text may show a balance), the pattern's named groups where it has
+  them (`(?P<number>\d{4})`), else its text; two dropdown entries of one text (two accounts
+  *Checking*) are each chosen, numbered in the keys. For the next choice the job opens the
+  address the page had at the step and chooses again there. A choice that fails (an option gone) is
+  a gap of the run, said in the log (`the choice “Savings” failed: …`); a later choice whose listing
+  is empty is said too, not taken for a sign-out. One step `each` a recipe, after the sign-in, and
+  only in the first tab; it needs the browser.
 - **Values from the page** (`patterns.page_values`): a level of links to follow or the file
   links may take `"values"` from the page around each link, not only from its address: the
   link's text, an attribute, or an element near it (`{"name": "date", "closest": "tr",
@@ -1246,10 +1258,17 @@ is a job like any other; what you upload or move there leaves no name in plain.
   files that are ZIPs inside (`.epub`, `.docx`, `.jar`) stay files. Neither are the job's file types
   applied to the unpacked files. `.tar.gz` and other archives are not unpacked.
 - **Runs that meet trouble:** a link's address is known without what changes from visit to
-  visit (`patterns.VOLATILE`: a session in the path or query, `;jsessionid=`, `sid`, `PHPSESSID`;
-  a presigned address's signature and expiry, S3's `X-Amz-*`, Google's `X-Goog-*`, CloudFront's
-  `Expires`, `Signature`, `Key-Pair-Id`; trackers, `utm_*`, `fbclid`, `gclid`; the fragment), so
-  those make no new files; a key recorded before still counts. A page below the listing that is
+  visit (`patterns.VOLATILE`: a session in the path or query, `;jsessionid=`, `PHPSESSID`, and
+  `sid` where its value is a session's, long and of letters and digits: `getfile.php?sid=123`
+  names the file and stays; a presigned address's signature and expiry, S3's `X-Amz-*`, Google's
+  `X-Goog-*`, CloudFront's `Expires`, `Signature`, `Key-Pair-Id`, Azure's `sig` with its `st`
+  and `se`; a sign-in's `access_token`; a private feed's `token-time`, `token-hash`; trackers,
+  `utm_*`, `fbclid`, `gclid`; the fragment, but a single-page app's route, `#/…` or `#!…`), so
+  those make no new files, a feed's episodes neither; a key recorded before still counts. Links
+  whose addresses are the same without those (a script's `?sessionid=…` alone telling them
+  apart) are other files where the recipe's key tells them apart (`"key": "{text}"`); two links
+  of one key are one file. A gallery post's files are told apart by their number, else by their
+  addresses. A page below the listing that is
   gone or refused (404, 500, 403) is read as empty, the listing itself failing the run (401 and
   403: *Sign-in refused*). Such a page, or one that shows a sign-in or ended up at another
   address, is a line in the log, and the run does not count as a complete pass (known files do

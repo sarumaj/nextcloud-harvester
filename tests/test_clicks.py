@@ -21,6 +21,7 @@ from harvester import runner
 from harvester.recipe import check_recipe, uses_browser
 from harvester.sources import SourceError, WebPage, clicks
 from harvester.sources import site as site_module
+from harvester.sources import walk
 from harvester.store import Job
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 2000
@@ -35,6 +36,53 @@ OPENERS = """<html><body>
 <button class="dl" onclick="window.open('/thanks/d')">Get D</button>
 <button class="web" onclick="location.href = '/about'">Get E</button>
 </body></html>"""
+
+# File links that share their text: every invoice's button says "Download PDF", only the date beside
+# it tells them apart. A click also moves the list's first row to its end (a page that renders
+# anew), so the next button is no longer at its place.
+INVOICES = """<html><body><div id="list"></div><script>
+for (const n of [1, 2, 3]) {
+  const row = document.createElement('div')
+  row.className = 'invoice'
+  row.innerHTML = `<div class="date">2026-0${n}</div><button class="pdf">Download PDF</button>`
+  row.querySelector('button').onclick = () => {
+    window.open(`/dl/invoice-${n}.pdf`)
+    list.append(list.firstElementChild)
+  }
+  list.append(row)
+}
+</script></body></html>"""
+
+
+def paged_invoices(page: int) -> str:
+    """Two invoices a page, each with its "Download PDF" button, and a link to the next of 3."""
+    rows = "".join(
+        f'<div class="invoice"><div class="date">2026-0{n}</div>'
+        f'<button class="pdf" onclick="window.open(\'/dl/invoice-{n}.pdf\')">Download PDF</button></div>'
+        for n in (2 * page - 1, 2 * page)
+    )
+    after = f'<a class="next" href="/paged?page={page + 1}">Next</a>' if page < 3 else ""
+    return f"<html><body>{rows}{after}</body></html>"
+
+
+# Rows that each open a dialog with one "Download PDF" button: one per dialog, many on the page.
+DIALOGS = """<html><body><script>
+for (const n of [1, 2, 3]) {
+  const row = document.createElement('div')
+  row.className = 'row'
+  row.textContent = `Invoice ${n}`
+  row.onclick = () => {
+    const dialog = document.createElement('dialog')
+    dialog.innerHTML = `<button class="pdf" onclick="window.open('/dl/invoice-${n}.pdf')">Download PDF</button>`
+    document.body.append(dialog)
+    dialog.addEventListener('close', () => dialog.remove())
+    dialog.showModal()
+  }
+  document.body.append(row)
+}
+</script></body></html>"""
+
+DATE = {"name": "date", "closest": "div.invoice", "selector": "div.date", "type": "text", "regex": "", "attribute": ""}
 
 # Levels to follow: rows that are clicked; each opens its entry another way.
 ROWS = """<html><body><div id="app"></div><script>
@@ -77,7 +125,14 @@ class Clicked(Site):  # pylint: disable=too-few-public-methods
     def answer(self, url: str, method: str = "GET", cookie: str = "") -> tuple[int, dict, bytes]:
         path = url.split("://", 1)[1].split("/", 1)[1].split("?")[0]
         html = {"content-type": "text/html"}
-        pages = {"openers": OPENERS, "rows": ROWS, "about": "<html><body>About us</body></html>"}
+        pages = {
+            "openers": OPENERS,
+            "rows": ROWS,
+            "invoices": INVOICES,
+            "dialogs": DIALOGS,
+            "paged": paged_invoices(int(url.rsplit("page=", 1)[1]) if "page=" in url else 1),
+            "about": "<html><body>About us</body></html>",
+        }
         if path in pages:
             self.requests.append(url)
             return 200, html, pages[path].encode()
@@ -188,6 +243,96 @@ def test_a_file_a_tab_shows_keeps_the_jobs_file_types(monkeypatch):
     message, library, log = run(source(Clicked(), monkeypatch, recipe, file_type="pdf"))
     assert not library.files and message.startswith("0 downloaded")
     assert any("not of the job's file types" in line for line in log)
+
+
+@needs_chromium
+def test_file_links_of_one_text_are_told_apart_by_their_values(monkeypatch):
+    # Each is taken, keyed by its values, and clicked where it is now: its own file under its date.
+    recipe = {
+        "start": f"{SITE}/invoices",
+        "links": {"selector": "button.pdf", "pattern": ".", "click": True, "values": [DATE]},
+    }
+    message, library, log = run(source(Clicked(), monkeypatch, recipe, path="{date}-{disposition}"))
+    assert message == "3 downloaded", log
+    assert sorted(library.files) == [f"/In/2026-0{n}-invoice-{n}.pdf" for n in (1, 2, 3)]
+    assert any("3 of 3 links match, 3 new" in line for line in log)
+    made = source(Clicked(), monkeypatch, recipe)
+    try:
+        keys = [item.key for item in made.items(lambda key: False)]
+    finally:
+        made.close()
+    assert len(set(keys)) == 3 and all(key.startswith(f"{SITE}/invoices#Download PDF#") for key in keys)
+
+
+@needs_chromium
+def test_file_links_of_one_text_and_one_name_are_each_saved(monkeypatch):
+    # The default File name gives each the same name: they are other files, numbered, not one.
+    recipe = {
+        "start": f"{SITE}/invoices",
+        "links": {"selector": "button.pdf", "pattern": ".", "click": True, "values": [DATE]},
+    }
+    message, library, log = run(source(Clicked(), monkeypatch, recipe))
+    assert message == "3 downloaded", log
+    assert len(library.files) == 3
+
+
+def test_a_key_after_its_hash_tells_files_apart():
+    assert runner.same_key(f"{SITE}/i?sid=a8f3k2j4h5g6k7l8m9#Download#a") == runner.same_key(f"{SITE}/i#Download#a")
+    assert runner.same_key(f"{SITE}/i#Download#a") != runner.same_key(f"{SITE}/i#Download#b")
+
+
+@needs_chromium
+def test_next_pages_of_buttons_of_one_text_are_read_and_keyed_by_the_listing(monkeypatch):
+    # Every page's buttons read "Download PDF": their values tell page 2 from page 1, which is
+    # no loop; each file is keyed by the listing's start, not by the page it is on now, so that
+    # an invoice pushed to page 2 by a new one keeps its key.
+    recipe = {
+        "start": f"{SITE}/paged",
+        "links": {"selector": "button.pdf", "pattern": ".", "click": True, "values": [DATE]},
+        "next": {"selector": "a.next"},
+    }
+    message, _, log = run(source(Clicked(), monkeypatch, recipe))
+    assert message == "6 downloaded", log
+    assert not any("a loop" in line for line in log)
+    made = source(Clicked(), monkeypatch, recipe)
+    try:
+        keys = [item.key for item in made.items(lambda key: False)]
+    finally:
+        made.close()
+    assert len(set(keys)) == 6 and all(key.startswith(f"{SITE}/paged#Download PDF#") for key in keys)
+
+
+@needs_chromium
+def test_a_dialogs_file_is_keyed_by_the_row_that_opened_it(monkeypatch):
+    recipe = {
+        "start": f"{SITE}/dialogs",
+        "follow": [{"selector": "div.row", "pattern": r"^Invoice (?P<n>\d)$", "click": True}],
+        "links": {"selector": "dialog button.pdf", "pattern": ".", "click": True},
+    }
+    made = source(Clicked(), monkeypatch, recipe)
+    try:
+        keys = [item.key for item in made.items(lambda key: False)]
+    finally:
+        made.close()
+    assert keys == [f"{SITE}/dialogs#Invoice {n}#Download PDF" for n in (1, 2, 3)]
+
+
+@needs_chromium
+def test_file_links_nothing_tells_apart_are_taken_once_and_said(monkeypatch):
+    recipe = {"start": f"{SITE}/invoices", "links": {"selector": "button.pdf", "pattern": ".", "click": True}}
+    message, library, log = run(source(Clicked(), monkeypatch, recipe))
+    assert message == "1 downloaded" and len(library.files) == 1
+    assert any(
+        line.startswith("3 elements to click share the text “Download PDF” and no value tells them apart")
+        for line in log
+    ), log
+
+
+def test_a_clicked_key_names_its_listing_its_text_and_its_values():
+    assert walk.clicked_key(f"{SITE}/openers", "Get A", None) == f"{SITE}/openers#Get A"
+    one, two = (walk.clicked_key(f"{SITE}/i", "Download", [date]) for date in ("2026-01", "2026-02"))
+    assert one != two and one.startswith(f"{SITE}/i#Download#")
+    assert one == walk.clicked_key(f"{SITE}/i", "Download", ["2026-01"]), "stable from run to run"
 
 
 # Levels to follow that are clicked.

@@ -189,12 +189,21 @@ def test_volatile_parts_of_an_address_make_no_new_files():
     assert stable_url("https://b.s3.example/k.pdf?X-Amz-Signature=z&X-Amz-Expires=3") == "https://b.s3.example/k.pdf"
     assert stable_url(f"{SITE}/x.pdf?a=1&b=2") == f"{SITE}/x.pdf?a=1&b=2", "unchanged, character for character"
     assert stable_url("<message@example.org>") == "<message@example.org>", "not an address: as it is"
+    # A session's value is long; a short sid is the file's own number, an Azure signature goes
+    # with its start and expiry (st alone is no part of one), a route (#/) is the document.
+    assert stable_url(f"{SITE}/get.php?sid=123") == f"{SITE}/get.php?sid=123"
+    assert stable_url(f"{SITE}/a.pdf?sid=a8f3k2j4h5g6k7l8m9") == f"{SITE}/a.pdf"
+    assert stable_url(f"{SITE}/c/f.pdf?sv=1&sig=abc&se=2&st=3") == f"{SITE}/c/f.pdf?sv=1"
+    assert stable_url(f"{SITE}/list?st=open") == f"{SITE}/list?st=open"
+    assert stable_url(f"{SITE}/#/doc/1") == f"{SITE}/#/doc/1" and stable_url(f"{SITE}/x.pdf#page=2") == f"{SITE}/x.pdf"
+    assert stable_url(f"{SITE}/a.mp3?token-time=1&token-hash=z&access_token=t") == f"{SITE}/a.mp3"
     visit = [0]
 
     def listing(_url: str):
         visit[0] += 1
         links = "".join(
-            f'<a class="file" href="/files/{n}.pdf;jsessionid={visit[0]}?sid={visit[0]}&X-Amz-Signature={visit[0]}">'
+            f'<a class="file" href="/files/{n}.pdf;jsessionid={visit[0]}'
+            f'?sid=s3ss10n{visit[0]:09d}x&X-Amz-Signature={visit[0]}">'
             f"{n}</a>"
             for n in (1, 2)
         )
@@ -219,6 +228,21 @@ def test_a_key_template_tells_files_apart_and_old_keys_still_count():
     assert [item.key for item in made.items(old.__contains__)] == ["key:1.2"], "a key recorded as the address counts"
 
 
+def test_links_of_one_stable_address_are_told_apart_by_the_key_template():
+    # The same script, a session telling them apart only for this visit: the key template's
+    # values tell the files apart, and each is taken; two links of one key are one file.
+    def listing(_url: str):
+        links = "".join(
+            f'<a class="file" href="/doc.pdf?sessionid=s3ss10n{n:011d}x">Invoice {m}</a>'
+            for n, m in ((1, 1), (2, 2), (3, 2))
+        )
+        return 200, HTML, f"<html>{links}</html>".encode()
+
+    recipe = {"start": f"{SITE}/s", "links": {"selector": "a.file", "pattern": r"\.pdf", "key": "{text}"}}
+    made, _, _ = source(Trouble({"/s": listing}), recipe)
+    assert [item.key for item in made.items(lambda key: False)] == ["key:Invoice 1", "key:Invoice 2"]
+
+
 def test_the_runner_adopts_a_file_whose_recorded_key_had_a_session():
     library = FakeLibrary({"/In/a.pdf": b"before"})
 
@@ -228,7 +252,7 @@ def test_the_runner_adopts_a_file_whose_recorded_key_had_a_session():
         def items(self, seen):
             yield Item(key=f"{SITE}/a.pdf", path="a.pdf", url=f"{SITE}/a.pdf")
 
-    owners = {0: f"{SITE}/a.pdf;jsessionid=1?sid=2"}
+    owners = {0: f"{SITE}/a.pdf;jsessionid=1?sid=0123456789abcdef01234567"}
     message = runner.run(job(), Session({}, {}, None), library, lambda key: False, lambda key: None, owners=owners)
     assert message == "0 downloaded, 1 already there" and "/In/a (2).pdf" not in library.files
 

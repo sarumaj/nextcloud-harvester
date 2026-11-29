@@ -29,6 +29,7 @@ from typing import Any, NamedTuple
 from playwright.sync_api import Error as PlaywrightError
 
 from .. import selectors
+from . import near
 from .base import SourceError, WebPage
 from .tabs import SHORT_IDLE, found_elements, listing_shown, settle
 
@@ -61,7 +62,8 @@ PAGE_TYPES = ("text/html", "application/xhtml+xml")
 class Target(NamedTuple):
     """An element of a level to follow that is clicked: the listing's page, the level's selector,
     the element's place and text there, the listing's address and level (to open it again), and
-    the next level's selector (waited for where the click lands; "" for none)."""
+    the next level's selector (waited for where the click lands; "" for none); for a file link
+    whose text others share, the values and their texts that tell it apart (element_at)."""
 
     page: Any
     selector: str
@@ -70,6 +72,7 @@ class Target(NamedTuple):
     address: str
     spec: dict
     wait_for: str
+    told: Any = None
 
 
 class Landing(NamedTuple):
@@ -84,13 +87,19 @@ class Landing(NamedTuple):
     count: int
 
 
-def element_at(page: Any, selector: str, index: int, text: str) -> Any:
+def element_at(page: Any, selector: str, index: int, text: str, told: Any = None) -> Any:
     """The element at its place among the selector's, unless the page changed meanwhile: then
-    the one of its text; SourceError when none has it."""
+    the one of its text, or where others share its text (told: the values and their texts that
+    tell it apart), the one of its text and values' texts; SourceError when none has it."""
     elements = page.query_selector_all(selector)
-    texts = page.eval_on_selector_all(selector, TARGETS)
-    if index >= len(texts) or texts[index] != text:
-        index = texts.index(text) if text in texts else -1
+    if told:
+        specs, tells = told
+        texts: list = [list(found) for found in page.eval_on_selector_all(selector, near.VALUED_TARGETS, specs)]
+        wanted: Any = [text, tells]
+    else:
+        texts, wanted = page.eval_on_selector_all(selector, TARGETS), text
+    if index >= len(texts) or texts[index] != wanted:
+        index = texts.index(wanted) if wanted in texts else -1
     if not 0 <= index < len(elements):
         raise SourceError(f"the element to click for “{text}” ({selector}) is gone from the page")
     return elements[index]
@@ -184,7 +193,7 @@ def land(target: Target, timeout: float) -> Landing:
     level's elements there (tabs.listing_shown, and ARRIVE_WAIT at most after it). SourceError when
     the click changed nothing."""
     page = target.page
-    element = element_at(page, target.selector, target.index, target.text)
+    element = element_at(page, target.selector, target.index, target.text, target.told)
     texts = page.eval_on_selector_all(target.selector, TARGETS)
     count = _count(page, target.wait_for)
     # What the next level's selector finds before: a change in place shows it once that changed.

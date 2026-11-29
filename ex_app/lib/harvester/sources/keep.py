@@ -168,8 +168,8 @@ def opened(driver: Any, where: Any, spec: dict, timeout: float) -> Iterator[Any]
     if isinstance(where, Opened):
         page, done = where.page, None
     elif isinstance(where, tuple):
-        listing, selector, index, text = where
-        target = clicks.Target(listing, selector, index, text, driver.address(listing), spec, "")
+        listing, selector, index, text, told = where
+        target = clicks.Target(listing, selector, index, text, driver.address(listing), spec, "", told)
         landing = clicks.land(target, timeout)
         page, done = landing.page, functools.partial(clicks.back, landing, driver.expand)
     else:
