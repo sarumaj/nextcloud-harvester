@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.4 - 2026-11-29
+
 ### Fixed
 
 - File links that are clicked and share their text (every invoice's *Download PDF*) gave one file
@@ -37,6 +39,10 @@
     pattern's named groups, else its text; files keyed by the choice's text before still count.
   - A gallery post's files where the extractor gives no number were one file: the further ones
     are keyed by their addresses (the first keeps its key).
+
+### Dependencies
+
+- update dependency regex to v2026.11.25
 
 ## 0.15.3 - 2026-11-28
 
