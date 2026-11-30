@@ -59,12 +59,12 @@ def test_patchrights_errors_are_playwrights():
 
 def test_patchrights_driver_starts_without_the_apps_secrets(monkeypatch):
     engine.api(True)
-    from patchright._impl import _transport  # pylint: disable=import-outside-toplevel
+    transport = browser.driver_transport("patchright")
 
     monkeypatch.setenv("APP_SECRET", "app secret")
     monkeypatch.setenv("HP_SHARED_KEY", "harp key")
-    assert getattr(_transport.get_driver_env, "quiet", False), "browser.quiet_driver's"
-    assert not {"APP_SECRET", "HP_SHARED_KEY"} & set(_transport.get_driver_env())
+    assert getattr(transport.get_driver_env, "quiet", False), "browser.quiet_driver's"
+    assert not {"APP_SECRET", "HP_SHARED_KEY"} & set(transport.get_driver_env())
 
 
 def test_no_disguised_browser_without_the_guard():
