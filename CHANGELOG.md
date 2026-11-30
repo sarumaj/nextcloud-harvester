@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.15.5 - 2026-11-30
+
+### Fixed
+
+- **browser:** find Playwright's transport under its 1.65 name, playwright._impl.transport
+
+### Dependencies
+
+- hold Playwright at 1.64.1 until Patchright 1.65
+- update dependency playwright to v1.65.2
+- update all non-major dependencies
+- update dependency publicsuffixlist to v1.1.2.20261126
+
 ## 0.15.4 - 2026-11-29
 
 ### Fixed
