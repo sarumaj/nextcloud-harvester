@@ -673,10 +673,8 @@ def test_the_apps_environment_is_not_readable_by_its_own_user_once_undumpable(tm
 
 
 def test_playwrights_driver_starts_without_the_apps_secrets(monkeypatch):
-    from playwright._impl import _transport  # pylint: disable=import-outside-toplevel
-
     monkeypatch.setenv("APP_SECRET", "app secret")
     monkeypatch.setenv("HP_SHARED_KEY", "harp key")
-    environment = _transport.get_driver_env()
+    environment = browser.driver_transport().get_driver_env()
     assert "APP_SECRET" not in environment and "HP_SHARED_KEY" not in environment
     assert environment["PW_LANG_NAME"] == "python" and environment.get("PATH") == os.environ.get("PATH")

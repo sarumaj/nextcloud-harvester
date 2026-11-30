@@ -38,7 +38,7 @@ from types import ModuleType
 from playwright._impl import _errors  # type: ignore[import-not-found]
 
 from ..sources.base import SourceError
-from . import quiet_driver
+from . import driver_transport, quiet_driver
 
 REFUSED = (
     "the disguised browser needs the browsers' guard, which the admin switched off: a page's WebSockets "
@@ -55,10 +55,7 @@ def _patchright() -> ModuleType:
         sys.modules["patchright._impl._errors"] = _errors
         importlib.import_module("patchright._impl")._errors = _errors  # pylint: disable=protected-access
     package = importlib.import_module("patchright")
-    # pylint: disable-next=import-outside-toplevel
-    from patchright._impl import _transport  # type: ignore[import-not-found]
-
-    quiet_driver(_transport)
+    quiet_driver(driver_transport("patchright"))
     return package
 
 

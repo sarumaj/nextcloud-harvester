@@ -11,6 +11,7 @@ network in any case.
 
 import ctypes
 import functools
+import importlib
 import ipaddress
 import os
 import socket
@@ -18,6 +19,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import ModuleType
 from urllib.parse import unquote, urlparse
 
 
@@ -185,16 +187,26 @@ def driver_env(environment: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in environment.items() if key in CHILD_ENV_KEYS or key.startswith("PW_")}
 
 
-def quiet_driver(transport=None) -> None:
+def driver_transport(package: str = "playwright") -> ModuleType:
+    """The module of Playwright's (or Patchright's) transport, which starts its driver:
+    playwright._impl.transport since Playwright 1.65, _transport before (Patchright follows
+    Playwright's versions a little later)."""
+    try:
+        return importlib.import_module(f"{package}._impl.transport")
+    except ModuleNotFoundError as error:
+        if error.name != f"{package}._impl.transport":
+            raise
+        return importlib.import_module(f"{package}._impl._transport")
+
+
+def quiet_driver(transport: ModuleType | None = None) -> None:
     """Playwright starts its driver with the app's whole environment (the AppAPI secret, HaRP's
     key), as the same user as the browsers: a page that broke out of Chromium could read it from
     /proc. The driver gets driver_env instead. Playwright's own function, replaced where its
     transport looks it up (tests check that it still does); Patchright's transport is given
     (engine.py)."""
     if transport is None:
-        # pylint: disable-next=import-outside-toplevel
-        from playwright._impl import _transport as transport  # type: ignore[import-not-found]
-
+        transport = driver_transport()
     original = transport.get_driver_env
     if getattr(original, "quiet", False):
         return
