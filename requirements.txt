@@ -4,7 +4,7 @@ croniter==7.0.0
 cryptography==50.0.2
 feedparser==6.0.14
 gallery-dl==1.32.21
-httpx==0.28.1
+httpx==0.29.0
 nc_py_api[app]==0.31.0
 playwright==1.64.1
 # The disguised browser (the website source's option Disguise the browser): Patchright, Playwright
@@ -26,4 +26,4 @@ tzdata==2026.6
 curl-cffi==0.17.0
 # [pin]: yt-dlp-ejs at the version this yt-dlp was made with, the scripts that solve YouTube's
 # challenges (its n parameter and signatures) in a JavaScript runtime (the Dockerfile's node).
-yt-dlp[pin]==2026.10.26
+yt-dlp[pin]==2026.11.23
