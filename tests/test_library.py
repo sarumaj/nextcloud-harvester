@@ -119,7 +119,7 @@ def test_the_defaults_are_todays_and_the_destination_decides_the_tags():
     assert destinations.tag_as({"save_to": "library", "tag_as": "nextcloud"}) == "labels"
     assert destinations.tag_as({"tag_as": "none"}) == "none"
     job = Job(user="u", name="n", source="fake", target="/x", schedule="", tags=["a"], options={"tag_as": "none"})
-    assert destinations.effective(job).tags == []
+    assert not destinations.effective(job).tags
     plain = Job(user="u", name="n", source="fake", target="/x", schedule="", tags=["a"])
     assert destinations.effective(plain) is plain, "a job of today's kind runs as it did"
 
