@@ -4,6 +4,8 @@
 # Stage 1: Builder
 #############################
 FROM python:3.15-slim-bookworm AS builder
+# apt without a terminal: no debconf front end to try first (a build argument, not in the image).
+ARG DEBIAN_FRONTEND=noninteractive
 
 # Install build dependencies; libatomic1 for Playwright's Node.js (26 since Playwright 1.65), which
 # the check of Patchright below runs.
@@ -101,6 +103,8 @@ RUN set -ex; \
 # Stage 2: Final Runtime Image
 #############################
 FROM python:3.15-slim-bookworm
+# apt without a terminal: no debconf front end to try first (a build argument, not in the image).
+ARG DEBIAN_FRONTEND=noninteractive
 
 # Copy installed Python packages and FRP client from the builder.
 COPY --from=builder /usr/local/ /usr/local/
