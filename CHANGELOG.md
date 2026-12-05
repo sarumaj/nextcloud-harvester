@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- **image:** the image's build installs its Debian packages without trying debconf's interactive
+  front ends first (`DEBIAN_FRONTEND=noninteractive` as a build argument), which logged a
+  failure for each.
+
 ## 0.15.5 - 2026-11-30
 
 ### Fixed
