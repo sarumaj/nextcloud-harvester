@@ -1,7 +1,7 @@
 beautifulsoup4==4.15.0
 croniter==7.0.0
 # Cryptomator vaults (harvester/vault.py): AES-GCM, AES-CTR, CMAC, AES key wrap, scrypt.
-cryptography==50.0.2
+cryptography==51.0.0
 feedparser==6.0.14
 gallery-dl==1.32.21
 httpx==0.29.0
