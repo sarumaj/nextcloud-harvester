@@ -2,11 +2,18 @@
 
 ## Unreleased
 
+## 0.15.6 - 2026-12-07
+
 ### Fixed
 
 - **image:** the image's build installs its Debian packages without trying debconf's interactive
   front ends first (`DEBIAN_FRONTEND=noninteractive` as a build argument), which logged a
   failure for each.
+
+### Dependencies
+
+- update dependency publicsuffixlist to v1.1.2.20261203
+- update all patch dependencies
 
 ## 0.15.5 - 2026-11-30
 
