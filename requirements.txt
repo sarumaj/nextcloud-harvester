@@ -16,7 +16,7 @@ pillow==13.0.0
 # list, offline.
 publicsuffixlist==1.1.2.20261206
 # The recorder's patterns, with a time limit (a pattern that backtracks without end).
-regex==2026.12.2
+regex==2026.12.6
 # SOCKS proxies: the downloads (httpx) and gallery-dl (requests).
 PySocks==1.7.1
 socksio==1.0.0
