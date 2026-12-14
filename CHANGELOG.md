@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.15.7 - 2026-12-14
+
+### Dependencies
+
+- update dependency regex to v2026.12.10
+- update dependency publicsuffixlist to v1.1.2.20261209
+- update dependency curl-cffi to v0.17.1
+- update dependency gallery-dl to v1.32.22
+- update all patch dependencies
+- update dependency cryptography to v51
+
 ## 0.15.6 - 2026-12-07
 
 ### Fixed
