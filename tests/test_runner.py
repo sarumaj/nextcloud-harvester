@@ -323,7 +323,6 @@ class FakeFiles:
         for depth in range(1, len(parts) + 1):
             self.asked("MKCOL")
             self.folders.add("/" + "/".join(parts[:depth]))
-        return None
 
     def stored_node(self, path, content: bytes):
         if posixpath.dirname(path) not in self.folders | {"/"}:
