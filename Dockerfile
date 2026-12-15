@@ -24,8 +24,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 # Patchright (the disguised browser, harvester/browser/engine.py) starts Playwright's Chromium:
 # the build fails when their versions want different ones (Renovate updates them together, in the
-# group playwright; a Playwright newer than the latest Patchright waits there). Its own copy of
-# Node.js (some 120 MB) gives way to Playwright's, which runs its driver alike (the same major).
+# group playwright, and holds Playwright at Patchright's minor version: renovate.json). Its own
+# copy of Node.js (some 120 MB) gives way to Playwright's, which runs its driver alike (the same
+# major).
 RUN set -ex; \
     SITE=$(python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])"); \
     python3 -c "import json, sys; revision = lambda package: ' '.join(b['revision'] for b in json.load(open(f'{sys.argv[1]}/{package}/driver/package/browsers.json'))['browsers'] if b['name'] == 'chromium'); wanted = revision('playwright'), revision('patchright'); sys.exit(wanted[0] != wanted[1] and 'Playwright wants Chromium %s, Patchright %s: update them together' % wanted)" "$SITE"; \
