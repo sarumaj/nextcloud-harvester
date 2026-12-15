@@ -3,12 +3,17 @@
   "extends": ["local>dawid/renovate-config"],
   "packageRules": [
     {
-      "description": "Patchright starts Playwright's Chromium, so the two move together, in a pull request of their own (the Dockerfile's build fails while they want different Chromium revisions): a Playwright newer than the latest Patchright waits there, without holding back the other updates. Monday mornings, as the shared rules' groups, also for their patches",
+      "description": "Patchright starts Playwright's Chromium, so the two move together, in a pull request of their own (the Dockerfile's build fails while they want different Chromium revisions), without holding back the other updates. Monday mornings, as the shared rules' groups, also for their patches",
       "matchPackageNames": ["playwright", "patchright"],
       "groupName": "playwright",
       "groupSlug": "playwright",
       "schedule": ["* 0-5 * * 1"],
       "automerge": false
+    },
+    {
+      "description": "Playwright waits at the latest Patchright's minor version: the group above holds back nothing by itself (a newer Playwright alone came as #21 and #27), and Patchright imports Playwright's internals of its own version. Raise the bound in the pull request that brings a newer Patchright",
+      "matchPackageNames": ["playwright"],
+      "allowedVersions": "<1.65"
     }
   ]
 }
