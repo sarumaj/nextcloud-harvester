@@ -26,4 +26,4 @@ tzdata==2026.6
 curl-cffi==0.17.1
 # [pin]: yt-dlp-ejs at the version this yt-dlp was made with, the scripts that solve YouTube's
 # challenges (its n parameter and signatures) in a JavaScript runtime (the Dockerfile's node).
-yt-dlp[pin]==2026.11.23
+yt-dlp[pin]==2026.12.6
