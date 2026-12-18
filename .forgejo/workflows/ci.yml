@@ -71,8 +71,16 @@ jobs:
         with:
           junit: /tmp/pytest.xml
 
+      # On Renovate's branches the regenerate bot commits the code as a new black formats it.
+      # Such a check runs in dawid/ci-actions' regenerate-wait: when it fails on Renovate's
+      # commit and the bot makes those files on that branch (.forgejo/regenerate.yml), the
+      # step passes and the commit's pending status regenerate-wait keeps Renovate from
+      # merging it until the bot's commit comes. Anywhere else it fails as the check did.
       - name: Check the formatting
-        run: black --check ex_app tests
+        uses: https://git.ciepiela.org/dawid/ci-actions/regenerate-wait@main
+        with:
+          run: black --check ex_app tests
+          paths: ex_app tests
 
       - name: Lint the Python
         run: pylint ex_app/lib tests
