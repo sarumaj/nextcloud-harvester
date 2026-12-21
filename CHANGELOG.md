@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.8 - 2026-12-21
+
+### Dependencies
+
+- update dependency publicsuffixlist to v1.1.2.20261216
+- update dependency yt-dlp to v2026.12.12
+- update all non-major dependencies
+
 ## 0.15.7 - 2026-12-14
 
 ### Dependencies
