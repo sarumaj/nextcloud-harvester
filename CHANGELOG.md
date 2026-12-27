@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- The image's Python packages come from `requirements.txt` compiled by pip-compile from
+  `requirements.in`: every package, the dependencies' too, pinned with its hashes and installed
+  with `--require-hashes --no-deps`, and Renovate updates a package together with what it needs.
+
 ## 0.15.8 - 2026-12-21
 
 ### Dependencies
