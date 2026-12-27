@@ -1,0 +1,6 @@
+# The tools of the tests and lints; requirements-dev.txt is compiled from this file by pip-compile,
+# their versions where they share a package with the app's held to requirements.txt's.
+-c requirements.txt
+black
+pylint
+pytest

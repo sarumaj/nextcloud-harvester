@@ -26,7 +26,7 @@
 
 ```bash
 python3 -m venv .venv && URLLIB3_NO_OVERRIDE=1 .venv/bin/pip install --no-binary=urllib3-future \
-    -r requirements-dev.txt
+    --require-hashes --no-deps -r requirements.txt -r requirements-dev.txt
 .venv/bin/playwright install chromium   # for the browser's tests (the full browser)
 .venv/bin/python -m pytest -q
 .venv/bin/black --check ex_app tests scripts && .venv/bin/pylint ex_app/lib tests scripts
@@ -43,6 +43,28 @@ characters outside code and tables. CI also checks `appinfo/info.xml` against th
 (without AppAPI's routes, which the schema does not know) and lints the Markdown
 (`npx --yes markdownlint-cli2 "*.md" "docs/**/*.md"`). The tests' results go to a pull request as a
 comment, with the end of each failure's message.
+
+### Dependencies
+
+`requirements.in` names the packages the app imports itself (with the extras it needs) and
+`requirements-dev.in` the tools of the tests and lints. pip-tools' `pip-compile` compiles each to
+its `.txt`: every package, theirs too, at an exact version with its hashes, the tools' shared
+packages held to the app's (`-c requirements.txt`). The image and CI install them with
+`--require-hashes --no-deps`, and CI fails when a `.txt` no longer matches its `.in`. To add,
+remove or update a package, edit the `.in` file and compile again, with Python 3.15 (the image's)
+and the pip-tools that CI pins (`.forgejo/workflows/ci.yml`):
+
+```bash
+python3.15 -m venv /tmp/pip-tools && /tmp/pip-tools/bin/pip install pip==26.3 pip-tools==7.7.0
+/tmp/pip-tools/bin/pip-compile --generate-hashes --strip-extras --allow-unsafe \
+    --output-file=requirements.txt requirements.in
+/tmp/pip-tools/bin/pip-compile --generate-hashes --strip-extras --allow-unsafe \
+    --output-file=requirements-dev.txt requirements-dev.in
+```
+
+pip-compile keeps the versions already in the `.txt`; `--upgrade-package <name>` raises one (with
+what it needs), `--upgrade` all. Commit the `.in` and `.txt` files together. Renovate does the
+same in its pull requests (its `pip-compile` manager, `renovate.json`).
 
 ### On a real Nextcloud
 

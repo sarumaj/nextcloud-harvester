@@ -36,10 +36,26 @@ jobs:
           git fetch -q --depth 1 origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
+      # requirements.txt and requirements-dev.txt are pip-compile's output from the .in files
+      # (docs/developer.md, Dependencies): compiled again, by the same pip-tools, they must not
+      # change. pip-compile keeps the pins of the existing files, so this fails only where an .in
+      # file and its .txt disagree.
+      - name: The requirements are up to date
+        run: |
+          python -m venv /tmp/pip-tools
+          /tmp/pip-tools/bin/pip install -q pip==26.3 pip-tools==7.7.0
+          /tmp/pip-tools/bin/pip-compile -q --generate-hashes --strip-extras --allow-unsafe \
+            --output-file=requirements.txt requirements.in
+          /tmp/pip-tools/bin/pip-compile -q --generate-hashes --strip-extras --allow-unsafe \
+            --output-file=requirements-dev.txt requirements-dev.in
+          git diff --exit-code requirements.txt requirements-dev.txt
+
       - name: Install the dependencies
         run: |
-          # As the Dockerfile: urllib3-future beside upstream urllib3, not over it.
-          URLLIB3_NO_OVERRIDE=1 pip install -q --no-binary=urllib3-future -r requirements-dev.txt
+          # As the Dockerfile: these files by their hashes, nothing else; urllib3-future beside
+          # upstream urllib3, not over it.
+          URLLIB3_NO_OVERRIDE=1 pip install -q --no-binary=urllib3-future --require-hashes --no-deps \
+            -r requirements.txt -r requirements-dev.txt
           playwright install --with-deps --no-shell chromium >/dev/null
           # rclone for the remote source's test, the same release and check as the Dockerfile's.
           version=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
@@ -124,7 +140,7 @@ jobs:
           # Docs, translations or the other tests alone need no server (the image is built all
           # the same: the action decides).
           paths: >-
-            ex_app/** appinfo/** Dockerfile start.sh healthcheck.sh requirements.txt
+            ex_app/** appinfo/** Dockerfile start.sh healthcheck.sh requirements.txt requirements.in
             tests/server/** tests/fake_site.py .forgejo/workflows/ci.yml
 
   markdown:
