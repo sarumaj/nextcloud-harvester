@@ -1,12 +1,24 @@
 # Changelog
 
+<!-- markdownlint-disable MD013 -->
+
 ## Unreleased
+
+## 0.15.9 - 2026-12-28
 
 ### Changed
 
 - The image's Python packages come from `requirements.txt` compiled by pip-compile from
   `requirements.in`: every package, the dependencies' too, pinned with its hashes and installed
   with `--require-hashes --no-deps`, and Renovate updates a package together with what it needs.
+
+### Dependencies
+
+- update dependency publicsuffixlist to v1.1.2.20261224
+- compile the requirements from .in files with pip-compile, with hashes
+- update dependency regex to v2026.12.23
+- update all patch dependencies
+- update dependency croniter to v8
 
 ## 0.15.8 - 2026-12-21
 
